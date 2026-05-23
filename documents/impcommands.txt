@@ -1,0 +1,3 @@
+sudo apt update
+sudo apt install build-essential cmake pkg-config libgtk-4-dev
+

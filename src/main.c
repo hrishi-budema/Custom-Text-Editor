@@ -186,8 +186,6 @@ static void on_write_clicked(GtkButton *button, gpointer user_data) {
         "_Cancel"
     );
 
-    gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog), TRUE);
-
     if (app->current_file != NULL) {
         gtk_file_chooser_set_file(GTK_FILE_CHOOSER(dialog), app->current_file, NULL);
     } else {

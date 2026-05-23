@@ -1,0 +1,8 @@
+# Feedback for your project idea presentation:
+The proposal is too ambitious: ncurses terminal interface + GTK GUI + chunk-based file loading + syntax highlighting + 
+simultaneous editing from both interfaces with deadlock management, is too much for core goals. 
+Start with either ncurses or GTK, move syntax highlighting and concurrent dual-interface editing to optional goals.
+
+Status
+
+Bestanden

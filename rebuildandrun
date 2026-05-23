@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+rm -rf build-wsl
+cmake -S . -B build-wsl
+cmake --build build-wsl
+./build-wsl/custom_text_editor
