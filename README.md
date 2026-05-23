@@ -1,15 +1,26 @@
 # Custom-Text-Editor
 
-A simple GUI-based text editor written in C using GTK.
+A simple GUI-based text editor written in C with GTK4.
 
-## Current UI
+## Final Scope
 
-The app now provides a basic GTK editor window with:
+This project focuses on a single GTK interface for editing plain text files.
 
-- a simple top bar with only `Read` and `Write`
-- a large text area for typing and editing
-- a file picker for opening files
-- a save dialog for writing files
+The app currently provides:
+
+- `New`, `Open`, `Save`, `Save As`, and `Quit` actions
+- a large monospace text editing area
+- file picker dialogs for opening and saving files
+- unsaved-change protection before replacing or closing the current document
+- keyboard shortcuts for common actions
+
+## Shortcuts
+
+- `Ctrl+N` for a new file
+- `Ctrl+O` to open a file
+- `Ctrl+S` to save
+- `Ctrl+Shift+S` to save as
+- `Ctrl+Q` to quit
 
 ## Build
 
@@ -37,6 +48,12 @@ cmake --build build-wsl
 
 ```bash
 ./build-wsl/custom_text_editor
+```
+
+For WSL, you can also rebuild and launch everything with:
+
+```bash
+./rebuildandrun
 ```
 
 ## GTK dependency

@@ -5,13 +5,29 @@
 #define G_APPLICATION_DEFAULT_FLAGS G_APPLICATION_FLAGS_NONE
 #endif
 
+typedef enum {
+    PENDING_ACTION_NONE,
+    PENDING_ACTION_NEW,
+    PENDING_ACTION_OPEN,
+    PENDING_ACTION_QUIT
+} PendingAction;
+
 typedef struct {
     GtkWindow *window;
     GtkTextBuffer *buffer;
     GtkLabel *status_label;
     GtkLabel *file_label;
     GFile *current_file;
+    gboolean is_modified;
+    gboolean ignore_buffer_changes;
+    gboolean allow_window_close;
+    PendingAction pending_action;
 } AppWidgets;
+
+static void continue_pending_action(AppWidgets *app);
+static gboolean save_buffer_to_file(AppWidgets *app, GFile *file);
+static void show_open_dialog(AppWidgets *app);
+static void show_save_dialog(AppWidgets *app, const char *title);
 
 static void free_app_widgets(gpointer data) {
     AppWidgets *app = data;
@@ -27,9 +43,8 @@ static void set_status(AppWidgets *app, const char *message) {
     gtk_label_set_text(app->status_label, message);
 }
 
-static void update_window_title(AppWidgets *app) {
+static gchar *get_document_name(AppWidgets *app) {
     gchar *file_name = NULL;
-    gchar *title = NULL;
 
     if (app->current_file != NULL) {
         file_name = g_file_get_basename(app->current_file);
@@ -39,20 +54,50 @@ static void update_window_title(AppWidgets *app) {
         file_name = g_strdup("Untitled");
     }
 
-    title = g_strdup_printf("%s - Custom Text Editor", file_name);
+    return file_name;
+}
+
+static void update_window_title(AppWidgets *app) {
+    gchar *file_name = get_document_name(app);
+    gchar *display_name = NULL;
+    gchar *title = NULL;
+
+    if (app->is_modified) {
+        display_name = g_strdup_printf("%s *", file_name);
+    } else {
+        display_name = g_strdup(file_name);
+    }
+
+    title = g_strdup_printf("%s - Custom Text Editor", display_name);
     gtk_window_set_title(app->window, title);
-    gtk_label_set_text(app->file_label, file_name);
+    gtk_label_set_text(app->file_label, display_name);
 
     g_free(title);
+    g_free(display_name);
     g_free(file_name);
 }
 
 static void set_current_file(AppWidgets *app, GFile *file) {
+    GFile *new_file = NULL;
+
+    if (file != NULL) {
+        new_file = g_object_ref(file);
+    }
+
     if (app->current_file != NULL) {
         g_object_unref(app->current_file);
     }
 
-    app->current_file = file != NULL ? g_object_ref(file) : NULL;
+    app->current_file = new_file;
+    update_window_title(app);
+}
+
+static void set_modified(AppWidgets *app, gboolean modified) {
+    if (app->is_modified == modified) {
+        return;
+    }
+
+    app->is_modified = modified;
     update_window_title(app);
 }
 
@@ -84,6 +129,26 @@ static void load_editor_css(GdkDisplay *display) {
     g_object_unref(provider);
 }
 
+static void replace_buffer_contents(AppWidgets *app, const gchar *contents, gint length) {
+    app->ignore_buffer_changes = TRUE;
+    gtk_text_buffer_set_text(app->buffer, contents, length);
+    app->ignore_buffer_changes = FALSE;
+    set_modified(app, FALSE);
+}
+
+static void create_new_document(AppWidgets *app) {
+    replace_buffer_contents(app, "", 0);
+    set_current_file(app, NULL);
+    set_status(app, "New file.");
+}
+
+static void close_application(AppWidgets *app) {
+    app->allow_window_close = TRUE;
+    gtk_window_destroy(app->window);
+}
+
+static void run_or_defer_action(AppWidgets *app, PendingAction action);
+
 static void load_file_into_buffer(AppWidgets *app, GFile *file) {
     gchar *contents = NULL;
     gsize length = 0;
@@ -95,14 +160,14 @@ static void load_file_into_buffer(AppWidgets *app, GFile *file) {
         return;
     }
 
-    gtk_text_buffer_set_text(app->buffer, contents, (gint)length);
+    replace_buffer_contents(app, contents, (gint)length);
     set_current_file(app, file);
     set_status(app, "File loaded.");
 
     g_free(contents);
 }
 
-static void save_buffer_to_file(AppWidgets *app, GFile *file) {
+static gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
     GtkTextIter start;
     GtkTextIter end;
     gchar *contents = NULL;
@@ -115,13 +180,125 @@ static void save_buffer_to_file(AppWidgets *app, GFile *file) {
         set_status(app, error->message);
         g_clear_error(&error);
         g_free(contents);
-        return;
+        return FALSE;
     }
 
     set_current_file(app, file);
+    set_modified(app, FALSE);
     set_status(app, "File saved.");
 
     g_free(contents);
+    return TRUE;
+}
+
+static void continue_pending_action(AppWidgets *app) {
+    PendingAction action = app->pending_action;
+
+    app->pending_action = PENDING_ACTION_NONE;
+
+    switch (action) {
+    case PENDING_ACTION_NEW:
+        create_new_document(app);
+        break;
+    case PENDING_ACTION_OPEN:
+        show_open_dialog(app);
+        break;
+    case PENDING_ACTION_QUIT:
+        close_application(app);
+        break;
+    case PENDING_ACTION_NONE:
+    default:
+        break;
+    }
+}
+
+static void on_unsaved_changes_response(GtkDialog *dialog, gint response, gpointer user_data) {
+    AppWidgets *app = user_data;
+
+    gtk_window_destroy(GTK_WINDOW(dialog));
+    g_object_unref(dialog);
+
+    if (response == GTK_RESPONSE_ACCEPT) {
+        if (app->current_file != NULL) {
+            if (save_buffer_to_file(app, app->current_file)) {
+                continue_pending_action(app);
+            } else {
+                app->pending_action = PENDING_ACTION_NONE;
+            }
+        } else {
+            show_save_dialog(app, "Save File");
+        }
+        return;
+    }
+
+    if (response == GTK_RESPONSE_REJECT) {
+        continue_pending_action(app);
+        return;
+    }
+
+    app->pending_action = PENDING_ACTION_NONE;
+    set_status(app, "Action cancelled.");
+}
+
+static void show_unsaved_changes_dialog(AppWidgets *app, PendingAction action) {
+    gchar *file_name = get_document_name(app);
+    GtkWidget *dialog = gtk_message_dialog_new(
+        app->window,
+        GTK_DIALOG_MODAL,
+        GTK_MESSAGE_WARNING,
+        GTK_BUTTONS_NONE,
+        "Save changes to %s before continuing?",
+        file_name
+    );
+
+    g_object_ref_sink(dialog);
+    gtk_message_dialog_format_secondary_text(
+        GTK_MESSAGE_DIALOG(dialog),
+        "Your unsaved changes will be lost if you continue without saving."
+    );
+    gtk_dialog_add_button(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL);
+    gtk_dialog_add_button(GTK_DIALOG(dialog), "_Discard", GTK_RESPONSE_REJECT);
+    gtk_dialog_add_button(GTK_DIALOG(dialog), "_Save", GTK_RESPONSE_ACCEPT);
+    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+    g_signal_connect(dialog, "response", G_CALLBACK(on_unsaved_changes_response), app);
+
+    app->pending_action = action;
+    gtk_window_present(GTK_WINDOW(dialog));
+    g_free(file_name);
+}
+
+static void run_or_defer_action(AppWidgets *app, PendingAction action) {
+    if (app->is_modified) {
+        show_unsaved_changes_dialog(app, action);
+        return;
+    }
+
+    switch (action) {
+    case PENDING_ACTION_NEW:
+        create_new_document(app);
+        break;
+    case PENDING_ACTION_OPEN:
+        show_open_dialog(app);
+        break;
+    case PENDING_ACTION_QUIT:
+        close_application(app);
+        break;
+    case PENDING_ACTION_NONE:
+    default:
+        break;
+    }
+}
+
+static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
+    AppWidgets *app = user_data;
+
+    (void)buffer;
+
+    if (app->ignore_buffer_changes) {
+        return;
+    }
+
+    set_modified(app, TRUE);
 }
 
 static void on_open_response(GtkNativeDialog *dialog, gint response, gpointer user_data) {
@@ -135,7 +312,7 @@ static void on_open_response(GtkNativeDialog *dialog, gint response, gpointer us
             g_object_unref(file);
         }
     } else {
-        set_status(app, "Read cancelled.");
+        set_status(app, "Open cancelled.");
     }
 
     g_object_unref(dialog);
@@ -148,25 +325,27 @@ static void on_save_response(GtkNativeDialog *dialog, gint response, gpointer us
         GFile *file = gtk_file_chooser_get_file(GTK_FILE_CHOOSER(dialog));
 
         if (file != NULL) {
-            save_buffer_to_file(app, file);
+            if (save_buffer_to_file(app, file)) {
+                continue_pending_action(app);
+            } else {
+                app->pending_action = PENDING_ACTION_NONE;
+            }
             g_object_unref(file);
         }
     } else {
-        set_status(app, "Write cancelled.");
+        app->pending_action = PENDING_ACTION_NONE;
+        set_status(app, "Save cancelled.");
     }
 
     g_object_unref(dialog);
 }
 
-static void on_read_clicked(GtkButton *button, gpointer user_data) {
-    (void)button;
-
-    AppWidgets *app = user_data;
+static void show_open_dialog(AppWidgets *app) {
     GtkFileChooserNative *dialog = gtk_file_chooser_native_new(
-        "Read File",
+        "Open File",
         app->window,
         GTK_FILE_CHOOSER_ACTION_OPEN,
-        "_Read",
+        "_Open",
         "_Cancel"
     );
 
@@ -174,15 +353,12 @@ static void on_read_clicked(GtkButton *button, gpointer user_data) {
     gtk_native_dialog_show(GTK_NATIVE_DIALOG(dialog));
 }
 
-static void on_write_clicked(GtkButton *button, gpointer user_data) {
-    (void)button;
-
-    AppWidgets *app = user_data;
+static void show_save_dialog(AppWidgets *app, const char *title) {
     GtkFileChooserNative *dialog = gtk_file_chooser_native_new(
-        "Write File",
+        title,
         app->window,
         GTK_FILE_CHOOSER_ACTION_SAVE,
-        "_Write",
+        "_Save",
         "_Cancel"
     );
 
@@ -194,6 +370,88 @@ static void on_write_clicked(GtkButton *button, gpointer user_data) {
 
     g_signal_connect(dialog, "response", G_CALLBACK(on_save_response), app);
     gtk_native_dialog_show(GTK_NATIVE_DIALOG(dialog));
+}
+
+static void on_new_clicked(GtkButton *button, gpointer user_data) {
+    (void)button;
+    run_or_defer_action(user_data, PENDING_ACTION_NEW);
+}
+
+static void on_open_clicked(GtkButton *button, gpointer user_data) {
+    (void)button;
+    run_or_defer_action(user_data, PENDING_ACTION_OPEN);
+}
+
+static void on_save_clicked(GtkButton *button, gpointer user_data) {
+    AppWidgets *app = user_data;
+
+    (void)button;
+
+    if (app->current_file != NULL) {
+        save_buffer_to_file(app, app->current_file);
+    } else {
+        show_save_dialog(app, "Save File");
+    }
+}
+
+static void on_save_as_clicked(GtkButton *button, gpointer user_data) {
+    (void)button;
+    show_save_dialog(user_data, "Save File As");
+}
+
+static void on_quit_clicked(GtkButton *button, gpointer user_data) {
+    (void)button;
+    run_or_defer_action(user_data, PENDING_ACTION_QUIT);
+}
+
+static gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, gpointer user_data) {
+    AppWidgets *app = user_data;
+    guint lower = gdk_keyval_to_lower(keyval);
+    gboolean control_pressed = (state & GDK_CONTROL_MASK) != 0;
+    gboolean shift_pressed = (state & GDK_SHIFT_MASK) != 0;
+
+    (void)controller;
+    (void)keycode;
+
+    if (!control_pressed) {
+        return FALSE;
+    }
+
+    switch (lower) {
+    case GDK_KEY_n:
+        run_or_defer_action(app, PENDING_ACTION_NEW);
+        return TRUE;
+    case GDK_KEY_o:
+        run_or_defer_action(app, PENDING_ACTION_OPEN);
+        return TRUE;
+    case GDK_KEY_q:
+        run_or_defer_action(app, PENDING_ACTION_QUIT);
+        return TRUE;
+    case GDK_KEY_s:
+        if (shift_pressed) {
+            show_save_dialog(app, "Save File As");
+        } else if (app->current_file != NULL) {
+            save_buffer_to_file(app, app->current_file);
+        } else {
+            show_save_dialog(app, "Save File");
+        }
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+static gboolean on_window_close_request(GtkWindow *window, gpointer user_data) {
+    AppWidgets *app = user_data;
+
+    (void)window;
+
+    if (app->allow_window_close || !app->is_modified) {
+        return FALSE;
+    }
+
+    show_unsaved_changes_dialog(app, PENDING_ACTION_QUIT);
+    return TRUE;
 }
 
 static void activate(GtkApplication *application, gpointer user_data) {
@@ -208,17 +466,24 @@ static void activate(GtkApplication *application, gpointer user_data) {
 
     GtkWidget *toolbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *separator = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
-    GtkWidget *read_button = gtk_button_new_with_label("Read");
-    GtkWidget *write_button = gtk_button_new_with_label("Write");
+    GtkWidget *new_button = gtk_button_new_with_label("New");
+    GtkWidget *open_button = gtk_button_new_with_label("Open");
+    GtkWidget *save_button = gtk_button_new_with_label("Save");
+    GtkWidget *save_as_button = gtk_button_new_with_label("Save As");
+    GtkWidget *quit_button = gtk_button_new_with_label("Quit");
     GtkWidget *file_label = gtk_label_new("Untitled");
     gtk_widget_add_css_class(toolbar, "editor-toolbar");
     gtk_label_set_xalign(GTK_LABEL(file_label), 0.0f);
     gtk_label_set_ellipsize(GTK_LABEL(file_label), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(file_label, TRUE);
-    gtk_box_append(GTK_BOX(toolbar), read_button);
-    gtk_box_append(GTK_BOX(toolbar), write_button);
+    gtk_box_append(GTK_BOX(toolbar), new_button);
+    gtk_box_append(GTK_BOX(toolbar), open_button);
+    gtk_box_append(GTK_BOX(toolbar), save_button);
+    gtk_box_append(GTK_BOX(toolbar), save_as_button);
     gtk_box_append(GTK_BOX(toolbar), separator);
     gtk_box_append(GTK_BOX(toolbar), file_label);
+    gtk_box_append(GTK_BOX(toolbar), gtk_separator_new(GTK_ORIENTATION_VERTICAL));
+    gtk_box_append(GTK_BOX(toolbar), quit_button);
 
     GtkWidget *scroller = gtk_scrolled_window_new();
     gtk_widget_set_vexpand(scroller, TRUE);
@@ -251,8 +516,17 @@ static void activate(GtkApplication *application, gpointer user_data) {
     app->file_label = GTK_LABEL(file_label);
     update_window_title(app);
 
-    g_signal_connect(read_button, "clicked", G_CALLBACK(on_read_clicked), app);
-    g_signal_connect(write_button, "clicked", G_CALLBACK(on_write_clicked), app);
+    GtkEventController *key_controller = gtk_event_controller_key_new();
+    gtk_widget_add_controller(window, key_controller);
+
+    g_signal_connect(app->buffer, "changed", G_CALLBACK(on_buffer_changed), app);
+    g_signal_connect(new_button, "clicked", G_CALLBACK(on_new_clicked), app);
+    g_signal_connect(open_button, "clicked", G_CALLBACK(on_open_clicked), app);
+    g_signal_connect(save_button, "clicked", G_CALLBACK(on_save_clicked), app);
+    g_signal_connect(save_as_button, "clicked", G_CALLBACK(on_save_as_clicked), app);
+    g_signal_connect(quit_button, "clicked", G_CALLBACK(on_quit_clicked), app);
+    g_signal_connect(key_controller, "key-pressed", G_CALLBACK(on_key_pressed), app);
+    g_signal_connect(window, "close-request", G_CALLBACK(on_window_close_request), app);
     g_object_set_data_full(G_OBJECT(window), "app-widgets", app, free_app_widgets);
 
     gtk_window_present(GTK_WINDOW(window));
