@@ -5,6 +5,10 @@
 #define G_APPLICATION_DEFAULT_FLAGS G_APPLICATION_FLAGS_NONE
 #endif
 
+enum {
+    LAZY_LOAD_LINES_PER_CHUNK = 200
+};
+
 typedef enum {
     PENDING_ACTION_NONE,
     PENDING_ACTION_NEW,
@@ -17,20 +21,28 @@ typedef struct {
     GtkTextBuffer *buffer;
     GtkLabel *status_label;
     GtkLabel *file_label;
+    GtkWidget *load_more_button;
     GFile *current_file;
+    GDataInputStream *lazy_stream;
     gboolean is_modified;
     gboolean ignore_buffer_changes;
     gboolean allow_window_close;
+    gsize loaded_line_count;
     PendingAction pending_action;
 } AppWidgets;
 
 static void continue_pending_action(AppWidgets *app);
 static gboolean save_buffer_to_file(AppWidgets *app, GFile *file);
+static gboolean load_next_chunk(AppWidgets *app, gboolean update_status);
 static void show_open_dialog(AppWidgets *app);
 static void show_save_dialog(AppWidgets *app, const char *title);
 
 static void free_app_widgets(gpointer data) {
     AppWidgets *app = data;
+
+    if (app->lazy_stream != NULL) {
+        g_object_unref(app->lazy_stream);
+    }
 
     if (app->current_file != NULL) {
         g_object_unref(app->current_file);
@@ -41,6 +53,21 @@ static void free_app_widgets(gpointer data) {
 
 static void set_status(AppWidgets *app, const char *message) {
     gtk_label_set_text(app->status_label, message);
+}
+
+static void set_load_more_available(AppWidgets *app, gboolean available) {
+    if (app->load_more_button != NULL) {
+        gtk_widget_set_sensitive(app->load_more_button, available);
+    }
+}
+
+static void clear_lazy_loader(AppWidgets *app) {
+    if (app->lazy_stream != NULL) {
+        g_object_unref(app->lazy_stream);
+        app->lazy_stream = NULL;
+    }
+
+    set_load_more_available(app, FALSE);
 }
 
 static gchar *get_document_name(AppWidgets *app) {
@@ -136,7 +163,20 @@ static void replace_buffer_contents(AppWidgets *app, const gchar *contents, gint
     set_modified(app, FALSE);
 }
 
+static void append_buffer_contents(AppWidgets *app, const gchar *contents, gint length) {
+    gboolean was_modified = app->is_modified;
+    GtkTextIter end;
+
+    app->ignore_buffer_changes = TRUE;
+    gtk_text_buffer_get_end_iter(app->buffer, &end);
+    gtk_text_buffer_insert(app->buffer, &end, contents, length);
+    app->ignore_buffer_changes = FALSE;
+    set_modified(app, was_modified);
+}
+
 static void create_new_document(AppWidgets *app) {
+    clear_lazy_loader(app);
+    app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
     set_current_file(app, NULL);
     set_status(app, "New file.");
@@ -149,22 +189,39 @@ static void close_application(AppWidgets *app) {
 
 static void run_or_defer_action(AppWidgets *app, PendingAction action);
 
+static gboolean ensure_full_file_loaded(AppWidgets *app) {
+    while (app->lazy_stream != NULL) {
+        if (!load_next_chunk(app, FALSE)) {
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
+
 static void load_file_into_buffer(AppWidgets *app, GFile *file) {
-    gchar *contents = NULL;
-    gsize length = 0;
+    GFileInputStream *file_stream = NULL;
+    GDataInputStream *lazy_stream = NULL;
     GError *error = NULL;
 
-    if (!g_file_load_contents(file, NULL, &contents, &length, NULL, &error)) {
+    file_stream = g_file_read(file, NULL, &error);
+
+    if (file_stream == NULL) {
         set_status(app, error->message);
         g_clear_error(&error);
         return;
     }
 
-    replace_buffer_contents(app, contents, (gint)length);
-    set_current_file(app, file);
-    set_status(app, "File loaded.");
+    lazy_stream = g_data_input_stream_new(G_INPUT_STREAM(file_stream));
+    g_data_input_stream_set_newline_type(lazy_stream, G_DATA_STREAM_NEWLINE_TYPE_ANY);
+    g_object_unref(file_stream);
 
-    g_free(contents);
+    clear_lazy_loader(app);
+    app->lazy_stream = lazy_stream;
+    app->loaded_line_count = 0;
+    replace_buffer_contents(app, "", 0);
+    set_current_file(app, file);
+    load_next_chunk(app, TRUE);
 }
 
 static gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
@@ -172,6 +229,10 @@ static gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
     GtkTextIter end;
     gchar *contents = NULL;
     GError *error = NULL;
+
+    if (!ensure_full_file_loaded(app)) {
+        return FALSE;
+    }
 
     gtk_text_buffer_get_bounds(app->buffer, &start, &end);
     contents = gtk_text_buffer_get_text(app->buffer, &start, &end, FALSE);
@@ -188,6 +249,83 @@ static gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
     set_status(app, "File saved.");
 
     g_free(contents);
+    return TRUE;
+}
+
+static gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
+    GString *chunk = NULL;
+    GError *error = NULL;
+    gsize chunk_line_count = 0;
+    gboolean reached_end = FALSE;
+
+    if (app->lazy_stream == NULL) {
+        if (update_status) {
+            set_status(app, "Nothing more to load.");
+        }
+        set_load_more_available(app, FALSE);
+        return TRUE;
+    }
+
+    chunk = g_string_new(NULL);
+
+    while (chunk_line_count < LAZY_LOAD_LINES_PER_CHUNK) {
+        gsize length = 0;
+        gchar *line = g_data_input_stream_read_line_utf8(app->lazy_stream, &length, NULL, &error);
+
+        if (line == NULL) {
+            reached_end = error == NULL;
+            break;
+        }
+
+        g_string_append_len(chunk, line, length);
+        g_string_append_c(chunk, '\n');
+        g_free(line);
+        chunk_line_count++;
+    }
+
+    if (error != NULL) {
+        set_status(app, error->message);
+        g_clear_error(&error);
+        g_string_free(chunk, TRUE);
+        clear_lazy_loader(app);
+        return FALSE;
+    }
+
+    if (app->loaded_line_count == 0) {
+        replace_buffer_contents(app, chunk->str, (gint)chunk->len);
+    } else if (chunk->len > 0) {
+        append_buffer_contents(app, chunk->str, (gint)chunk->len);
+    }
+
+    app->loaded_line_count += chunk_line_count;
+
+    if (reached_end || chunk_line_count == 0) {
+        clear_lazy_loader(app);
+    } else {
+        set_load_more_available(app, TRUE);
+    }
+
+    if (update_status) {
+        if (app->loaded_line_count == 0) {
+            set_status(app, "File loaded.");
+        } else if (app->lazy_stream != NULL) {
+            gchar *message = g_strdup_printf(
+                "Loaded %zu lines. Click Load More to continue.",
+                app->loaded_line_count
+            );
+            set_status(app, message);
+            g_free(message);
+        } else {
+            gchar *message = g_strdup_printf(
+                "Loaded entire file (%zu lines).",
+                app->loaded_line_count
+            );
+            set_status(app, message);
+            g_free(message);
+        }
+    }
+
+    g_string_free(chunk, TRUE);
     return TRUE;
 }
 
@@ -340,6 +478,11 @@ static void on_save_response(GtkNativeDialog *dialog, gint response, gpointer us
     g_object_unref(dialog);
 }
 
+static void on_load_more_clicked(GtkButton *button, gpointer user_data) {
+    (void)button;
+    load_next_chunk(user_data, TRUE);
+}
+
 static void show_open_dialog(AppWidgets *app) {
     GtkFileChooserNative *dialog = gtk_file_chooser_native_new(
         "Open File",
@@ -470,6 +613,7 @@ static void activate(GtkApplication *application, gpointer user_data) {
     GtkWidget *open_button = gtk_button_new_with_label("Open");
     GtkWidget *save_button = gtk_button_new_with_label("Save");
     GtkWidget *save_as_button = gtk_button_new_with_label("Save As");
+    GtkWidget *load_more_button = gtk_button_new_with_label("Load More");
     GtkWidget *quit_button = gtk_button_new_with_label("Quit");
     GtkWidget *file_label = gtk_label_new("Untitled");
     gtk_widget_add_css_class(toolbar, "editor-toolbar");
@@ -480,6 +624,7 @@ static void activate(GtkApplication *application, gpointer user_data) {
     gtk_box_append(GTK_BOX(toolbar), open_button);
     gtk_box_append(GTK_BOX(toolbar), save_button);
     gtk_box_append(GTK_BOX(toolbar), save_as_button);
+    gtk_box_append(GTK_BOX(toolbar), load_more_button);
     gtk_box_append(GTK_BOX(toolbar), separator);
     gtk_box_append(GTK_BOX(toolbar), file_label);
     gtk_box_append(GTK_BOX(toolbar), gtk_separator_new(GTK_ORIENTATION_VERTICAL));
@@ -514,6 +659,8 @@ static void activate(GtkApplication *application, gpointer user_data) {
     app->buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(text_view));
     app->status_label = GTK_LABEL(status_label);
     app->file_label = GTK_LABEL(file_label);
+    app->load_more_button = load_more_button;
+    set_load_more_available(app, FALSE);
     update_window_title(app);
 
     GtkEventController *key_controller = gtk_event_controller_key_new();
@@ -524,6 +671,7 @@ static void activate(GtkApplication *application, gpointer user_data) {
     g_signal_connect(open_button, "clicked", G_CALLBACK(on_open_clicked), app);
     g_signal_connect(save_button, "clicked", G_CALLBACK(on_save_clicked), app);
     g_signal_connect(save_as_button, "clicked", G_CALLBACK(on_save_as_clicked), app);
+    g_signal_connect(load_more_button, "clicked", G_CALLBACK(on_load_more_clicked), app);
     g_signal_connect(quit_button, "clicked", G_CALLBACK(on_quit_clicked), app);
     g_signal_connect(key_controller, "key-pressed", G_CALLBACK(on_key_pressed), app);
     g_signal_connect(window, "close-request", G_CALLBACK(on_window_close_request), app);

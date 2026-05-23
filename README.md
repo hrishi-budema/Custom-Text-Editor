@@ -11,6 +11,7 @@ The app currently provides:
 - `New`, `Open`, `Save`, `Save As`, and `Quit` actions
 - a large monospace text editing area
 - file picker dialogs for opening and saving files
+- lazy loading for large text files, with `Load More` to append the next chunk
 - unsaved-change protection before replacing or closing the current document
 - keyboard shortcuts for common actions
 
@@ -21,6 +22,12 @@ The app currently provides:
 - `Ctrl+S` to save
 - `Ctrl+Shift+S` to save as
 - `Ctrl+Q` to quit
+
+## Large Files
+
+Files are opened incrementally instead of being read fully into memory at once.
+When you open a large CSV or text file, the editor loads the first chunk of lines
+and enables `Load More` so you can append the next chunk on demand.
 
 ## Build
 
