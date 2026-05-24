@@ -1,6 +1,60 @@
 #include "app.h"
+#include "system_info.h"
 
 #include <string.h>
+
+static gchar *build_partial_load_status(const AppWidgets *app) {
+    if (app->has_file_size && app->has_available_ram) {
+        gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
+        gchar *available_ram = g_format_size(app->available_ram_bytes);
+        gchar *message = g_strdup_printf(
+            "Loaded %zu lines from a %s file. Available RAM: %s. Click Load More to continue.",
+            app->loaded_line_count,
+            file_size,
+            available_ram
+        );
+
+        g_free(available_ram);
+        g_free(file_size);
+        return message;
+    }
+
+    if (app->has_file_size) {
+        gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
+        gchar *message = g_strdup_printf(
+            "Loaded %zu lines from a %s file. Click Load More to continue.",
+            app->loaded_line_count,
+            file_size
+        );
+
+        g_free(file_size);
+        return message;
+    }
+
+    return g_strdup_printf(
+        "Loaded %zu lines. Click Load More to continue.",
+        app->loaded_line_count
+    );
+}
+
+static gchar *build_complete_load_status(const AppWidgets *app) {
+    if (app->has_file_size) {
+        gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
+        gchar *message = g_strdup_printf(
+            "Loaded entire file (%zu lines, %s).",
+            app->loaded_line_count,
+            file_size
+        );
+
+        g_free(file_size);
+        return message;
+    }
+
+    return g_strdup_printf(
+        "Loaded entire file (%zu lines).",
+        app->loaded_line_count
+    );
+}
 
 static void replace_buffer_contents(AppWidgets *app, const gchar *contents, gint length) {
     app->ignore_buffer_changes = TRUE;
@@ -123,6 +177,7 @@ void set_modified(AppWidgets *app, gboolean modified) {
 
 void create_new_document(AppWidgets *app) {
     clear_lazy_loader(app);
+    clear_system_info(app);
     app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
     set_current_file(app, NULL);
@@ -152,6 +207,7 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
     g_object_unref(file_stream);
 
     clear_lazy_loader(app);
+    update_system_info_for_file(app, file);
     app->lazy_stream = lazy_stream;
     app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
@@ -244,17 +300,11 @@ gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
         if (app->loaded_line_count == 0) {
             set_status(app, "File loaded.");
         } else if (app->lazy_stream != NULL) {
-            gchar *message = g_strdup_printf(
-                "Loaded %zu lines. Click Load More to continue.",
-                app->loaded_line_count
-            );
+            gchar *message = build_partial_load_status(app);
             set_status(app, message);
             g_free(message);
         } else {
-            gchar *message = g_strdup_printf(
-                "Loaded entire file (%zu lines).",
-                app->loaded_line_count
-            );
+            gchar *message = build_complete_load_status(app);
             set_status(app, message);
             g_free(message);
         }

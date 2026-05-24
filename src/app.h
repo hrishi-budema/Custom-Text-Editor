@@ -30,6 +30,12 @@ typedef struct {
     gboolean ignore_buffer_changes;
     gboolean allow_window_close;
     gsize loaded_line_count;
+    gboolean has_file_size;
+    goffset current_file_size_bytes;
+    gboolean has_total_ram;
+    guint64 total_ram_bytes;
+    gboolean has_available_ram;
+    guint64 available_ram_bytes;
     PendingAction pending_action;
 } AppWidgets;
 
