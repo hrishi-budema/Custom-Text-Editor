@@ -1,0 +1,59 @@
+#ifndef APP_H
+#define APP_H
+
+#include <gtk/gtk.h>
+
+#ifndef G_APPLICATION_DEFAULT_FLAGS
+#define G_APPLICATION_DEFAULT_FLAGS G_APPLICATION_FLAGS_NONE
+#endif
+
+enum {
+    LAZY_LOAD_LINES_PER_CHUNK = 200
+};
+
+typedef enum {
+    PENDING_ACTION_NONE,
+    PENDING_ACTION_NEW,
+    PENDING_ACTION_OPEN,
+    PENDING_ACTION_QUIT
+} PendingAction;
+
+typedef struct {
+    GtkWindow *window;
+    GtkTextBuffer *buffer;
+    GtkLabel *status_label;
+    GtkLabel *file_label;
+    GtkWidget *load_more_button;
+    GFile *current_file;
+    GDataInputStream *lazy_stream;
+    gboolean is_modified;
+    gboolean ignore_buffer_changes;
+    gboolean allow_window_close;
+    gsize loaded_line_count;
+    PendingAction pending_action;
+} AppWidgets;
+
+void free_app_widgets(gpointer data);
+void set_status(AppWidgets *app, const char *message);
+void set_load_more_available(AppWidgets *app, gboolean available);
+void clear_lazy_loader(AppWidgets *app);
+gchar *get_document_name(AppWidgets *app);
+void update_window_title(AppWidgets *app);
+void set_current_file(AppWidgets *app, GFile *file);
+void set_modified(AppWidgets *app, gboolean modified);
+void create_new_document(AppWidgets *app);
+void close_application(AppWidgets *app);
+
+gboolean save_buffer_to_file(AppWidgets *app, GFile *file);
+gboolean load_next_chunk(AppWidgets *app, gboolean update_status);
+void load_file_into_buffer(AppWidgets *app, GFile *file);
+
+void continue_pending_action(AppWidgets *app);
+void show_open_dialog(AppWidgets *app);
+void show_save_dialog(AppWidgets *app, const char *title);
+void run_or_defer_action(AppWidgets *app, PendingAction action);
+void show_unsaved_changes_dialog(AppWidgets *app, PendingAction action);
+
+void activate(GtkApplication *application, gpointer user_data);
+
+#endif

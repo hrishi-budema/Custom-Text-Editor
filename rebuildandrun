@@ -6,4 +6,9 @@ cd "$(dirname "$0")"
 rm -rf build-wsl
 cmake -S . -B build-wsl
 cmake --build build-wsl
-./build-wsl/custom_text_editor
+
+if [ -x ./build-wsl/custom_text_editor ]; then
+    exec ./build-wsl/custom_text_editor
+fi
+
+exec ./build-wsl/src/custom_text_editor
