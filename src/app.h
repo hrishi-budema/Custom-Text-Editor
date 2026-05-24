@@ -7,6 +7,8 @@
 #define G_APPLICATION_DEFAULT_FLAGS G_APPLICATION_FLAGS_NONE
 #endif
 
+typedef struct _PieceTable PieceTable;
+
 enum {
     LAZY_LOAD_LINES_PER_CHUNK = 200
 };
@@ -24,6 +26,8 @@ typedef struct {
     GtkLabel *status_label;
     GtkLabel *file_label;
     GtkWidget *load_more_button;
+    PieceTable *piece_table;
+    GString *rendered_text_cache;
     GFile *current_file;
     GDataInputStream *lazy_stream;
     gboolean is_modified;
@@ -53,6 +57,7 @@ void close_application(AppWidgets *app);
 gboolean save_buffer_to_file(AppWidgets *app, GFile *file);
 gboolean load_next_chunk(AppWidgets *app, gboolean update_status);
 void load_file_into_buffer(AppWidgets *app, GFile *file);
+void sync_piece_table_with_buffer(AppWidgets *app);
 
 void continue_pending_action(AppWidgets *app);
 void show_open_dialog(AppWidgets *app);

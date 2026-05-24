@@ -2,6 +2,7 @@ add_executable(custom_text_editor
     dialogs.c
     editor.c
     main.c
+    piece_table.c
     system_info.c
     ui.c
 )

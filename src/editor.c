@@ -1,7 +1,30 @@
 #include "app.h"
+#include "piece_table.h"
 #include "system_info.h"
 
 #include <string.h>
+
+static void set_rendered_text_cache(AppWidgets *app, const gchar *text, gsize length) {
+    if (app->rendered_text_cache == NULL) {
+        app->rendered_text_cache = g_string_sized_new(length);
+    }
+
+    g_string_set_size(app->rendered_text_cache, 0);
+
+    if (length > 0) {
+        g_string_append_len(app->rendered_text_cache, text, length);
+    }
+}
+
+static void append_rendered_text_cache(AppWidgets *app, const gchar *text, gsize length) {
+    if (app->rendered_text_cache == NULL) {
+        app->rendered_text_cache = g_string_new(NULL);
+    }
+
+    if (length > 0) {
+        g_string_append_len(app->rendered_text_cache, text, length);
+    }
+}
 
 static gchar *build_partial_load_status(const AppWidgets *app) {
     if (app->has_file_size && app->has_available_ram) {
@@ -57,9 +80,12 @@ static gchar *build_complete_load_status(const AppWidgets *app) {
 }
 
 static void replace_buffer_contents(AppWidgets *app, const gchar *contents, gint length) {
+    gsize content_length = length >= 0 ? (gsize)length : strlen(contents);
+
     app->ignore_buffer_changes = TRUE;
     gtk_text_buffer_set_text(app->buffer, contents, length);
     app->ignore_buffer_changes = FALSE;
+    set_rendered_text_cache(app, contents, content_length);
     set_modified(app, FALSE);
 }
 
@@ -71,6 +97,7 @@ static void append_buffer_contents(AppWidgets *app, const gchar *contents, gint 
     gtk_text_buffer_get_end_iter(app->buffer, &end);
     gtk_text_buffer_insert(app->buffer, &end, contents, length);
     app->ignore_buffer_changes = FALSE;
+    append_rendered_text_cache(app, contents, (gsize)length);
     set_modified(app, was_modified);
 }
 
@@ -93,6 +120,14 @@ void free_app_widgets(gpointer data) {
 
     if (app->current_file != NULL) {
         g_object_unref(app->current_file);
+    }
+
+    if (app->piece_table != NULL) {
+        piece_table_free(app->piece_table);
+    }
+
+    if (app->rendered_text_cache != NULL) {
+        g_string_free(app->rendered_text_cache, TRUE);
     }
 
     g_free(app);
@@ -178,6 +213,7 @@ void set_modified(AppWidgets *app, gboolean modified) {
 void create_new_document(AppWidgets *app) {
     clear_lazy_loader(app);
     clear_system_info(app);
+    piece_table_clear(app->piece_table);
     app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
     set_current_file(app, NULL);
@@ -208,6 +244,7 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
 
     clear_lazy_loader(app);
     update_system_info_for_file(app, file);
+    piece_table_clear(app->piece_table);
     app->lazy_stream = lazy_stream;
     app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
@@ -216,8 +253,6 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
 }
 
 gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
-    GtkTextIter start;
-    GtkTextIter end;
     gchar *contents = NULL;
     GError *error = NULL;
 
@@ -225,8 +260,7 @@ gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
         return FALSE;
     }
 
-    gtk_text_buffer_get_bounds(app->buffer, &start, &end);
-    contents = gtk_text_buffer_get_text(app->buffer, &start, &end, FALSE);
+    contents = piece_table_build_text(app->piece_table);
 
     if (!g_file_replace_contents(file, contents, strlen(contents), NULL, FALSE, G_FILE_CREATE_NONE, NULL, NULL, &error)) {
         set_status(app, error->message);
@@ -282,6 +316,10 @@ gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
         return FALSE;
     }
 
+    if (chunk->len > 0) {
+        piece_table_append_original(app->piece_table, chunk->str, chunk->len);
+    }
+
     if (app->loaded_line_count == 0) {
         replace_buffer_contents(app, chunk->str, (gint)chunk->len);
     } else if (chunk->len > 0) {
@@ -312,4 +350,68 @@ gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
 
     g_string_free(chunk, TRUE);
     return TRUE;
+}
+
+void sync_piece_table_with_buffer(AppWidgets *app) {
+    GtkTextIter start;
+    GtkTextIter end;
+    gchar *new_text = NULL;
+    const gchar *old_text = NULL;
+    const gchar *old_prefix_end = NULL;
+    const gchar *new_prefix_end = NULL;
+    const gchar *old_end = NULL;
+    const gchar *new_end = NULL;
+    gsize prefix_bytes = 0;
+    gsize old_delete_length = 0;
+    gsize new_insert_length = 0;
+
+    gtk_text_buffer_get_bounds(app->buffer, &start, &end);
+    new_text = gtk_text_buffer_get_text(app->buffer, &start, &end, FALSE);
+    old_text = app->rendered_text_cache != NULL ? app->rendered_text_cache->str : "";
+
+    old_prefix_end = old_text;
+    new_prefix_end = new_text;
+
+    while (*old_prefix_end != '\0' && *new_prefix_end != '\0') {
+        if (g_utf8_get_char(old_prefix_end) != g_utf8_get_char(new_prefix_end)) {
+            break;
+        }
+
+        old_prefix_end = g_utf8_next_char(old_prefix_end);
+        new_prefix_end = g_utf8_next_char(new_prefix_end);
+    }
+
+    old_end = old_text + strlen(old_text);
+    new_end = new_text + strlen(new_text);
+
+    while (old_end > old_prefix_end && new_end > new_prefix_end) {
+        const gchar *old_prev = g_utf8_find_prev_char(old_text, old_end);
+        const gchar *new_prev = g_utf8_find_prev_char(new_text, new_end);
+
+        if (old_prev == NULL || new_prev == NULL) {
+            break;
+        }
+
+        if (g_utf8_get_char(old_prev) != g_utf8_get_char(new_prev)) {
+            break;
+        }
+
+        old_end = old_prev;
+        new_end = new_prev;
+    }
+
+    prefix_bytes = (gsize)(old_prefix_end - old_text);
+    old_delete_length = (gsize)(old_end - old_prefix_end);
+    new_insert_length = (gsize)(new_end - new_prefix_end);
+
+    if (old_delete_length > 0) {
+        piece_table_delete(app->piece_table, prefix_bytes, old_delete_length);
+    }
+
+    if (new_insert_length > 0) {
+        piece_table_insert(app->piece_table, prefix_bytes, new_prefix_end, new_insert_length);
+    }
+
+    set_rendered_text_cache(app, new_text, strlen(new_text));
+    g_free(new_text);
 }

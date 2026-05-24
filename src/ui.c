@@ -1,4 +1,5 @@
 #include "app.h"
+#include "piece_table.h"
 
 static void load_editor_css(GdkDisplay *display) {
     GtkCssProvider *provider = gtk_css_provider_new();
@@ -37,6 +38,7 @@ static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
         return;
     }
 
+    sync_piece_table_with_buffer(app);
     set_modified(app, TRUE);
 }
 
@@ -190,6 +192,8 @@ void activate(GtkApplication *application, gpointer user_data) {
     app->status_label = GTK_LABEL(status_label);
     app->file_label = GTK_LABEL(file_label);
     app->load_more_button = load_more_button;
+    app->piece_table = piece_table_new();
+    app->rendered_text_cache = g_string_new(NULL);
     set_load_more_available(app, FALSE);
     update_window_title(app);
 
