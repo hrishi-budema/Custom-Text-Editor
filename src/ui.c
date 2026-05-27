@@ -14,11 +14,6 @@ static void load_editor_css(GdkDisplay *display) {
         "  border-top: 1px solid #d0d0d0;"
         "  background: #f3f3f3;"
         "}"
-        ".window-control {"
-        "  min-width: 28px;"
-        "  padding-left: 8px;"
-        "  padding-right: 8px;"
-        "}"
         "textview,"
         "textview text {"
         "  background: #ffffff;"
@@ -84,25 +79,6 @@ static void on_quit_clicked(GtkButton *button, gpointer user_data) {
     run_or_defer_action(user_data, PENDING_ACTION_QUIT);
 }
 
-static void on_minimize_clicked(GtkButton *button, gpointer user_data) {
-    AppWidgets *app = user_data;
-
-    (void)button;
-    gtk_window_minimize(app->window);
-}
-
-static void on_maximize_clicked(GtkButton *button, gpointer user_data) {
-    AppWidgets *app = user_data;
-
-    (void)button;
-
-    if (gtk_window_is_maximized(app->window)) {
-        gtk_window_unmaximize(app->window);
-    } else {
-        gtk_window_maximize(app->window);
-    }
-}
-
 static gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, gpointer user_data) {
     AppWidgets *app = user_data;
     guint lower = gdk_keyval_to_lower(keyval);
@@ -159,6 +135,11 @@ void activate(GtkApplication *application, gpointer user_data) {
     GtkWidget *window = gtk_application_window_new(application);
     gtk_window_set_default_size(GTK_WINDOW(window), 900, 600);
 
+    GtkWidget *title_bar = gtk_header_bar_new();
+    gtk_header_bar_set_show_title_buttons(GTK_HEADER_BAR(title_bar), TRUE);
+    gtk_header_bar_set_decoration_layout(GTK_HEADER_BAR(title_bar), ":minimize,maximize,close");
+    gtk_window_set_titlebar(GTK_WINDOW(window), title_bar);
+
     load_editor_css(gtk_widget_get_display(window));
 
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -170,15 +151,9 @@ void activate(GtkApplication *application, gpointer user_data) {
     GtkWidget *save_button = gtk_button_new_with_label("Save");
     GtkWidget *save_as_button = gtk_button_new_with_label("Save As");
     GtkWidget *load_more_button = gtk_button_new_with_label("Load More");
-    GtkWidget *minimize_button = gtk_button_new_from_icon_name("window-minimize-symbolic");
-    GtkWidget *maximize_button = gtk_button_new_from_icon_name("window-maximize-symbolic");
     GtkWidget *quit_button = gtk_button_new_with_label("Quit");
     GtkWidget *file_label = gtk_label_new("Untitled");
     gtk_widget_add_css_class(toolbar, "editor-toolbar");
-    gtk_widget_add_css_class(minimize_button, "window-control");
-    gtk_widget_add_css_class(maximize_button, "window-control");
-    gtk_widget_set_tooltip_text(minimize_button, "Minimize window");
-    gtk_widget_set_tooltip_text(maximize_button, "Maximize or restore window");
     gtk_label_set_xalign(GTK_LABEL(file_label), 0.0f);
     gtk_label_set_ellipsize(GTK_LABEL(file_label), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(file_label, TRUE);
@@ -190,8 +165,6 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_box_append(GTK_BOX(toolbar), separator);
     gtk_box_append(GTK_BOX(toolbar), file_label);
     gtk_box_append(GTK_BOX(toolbar), gtk_separator_new(GTK_ORIENTATION_VERTICAL));
-    gtk_box_append(GTK_BOX(toolbar), minimize_button);
-    gtk_box_append(GTK_BOX(toolbar), maximize_button);
     gtk_box_append(GTK_BOX(toolbar), quit_button);
 
     GtkWidget *scroller = gtk_scrolled_window_new();
@@ -238,8 +211,6 @@ void activate(GtkApplication *application, gpointer user_data) {
     g_signal_connect(save_button, "clicked", G_CALLBACK(on_save_clicked), app);
     g_signal_connect(save_as_button, "clicked", G_CALLBACK(on_save_as_clicked), app);
     g_signal_connect(load_more_button, "clicked", G_CALLBACK(on_load_more_clicked), app);
-    g_signal_connect(minimize_button, "clicked", G_CALLBACK(on_minimize_clicked), app);
-    g_signal_connect(maximize_button, "clicked", G_CALLBACK(on_maximize_clicked), app);
     g_signal_connect(quit_button, "clicked", G_CALLBACK(on_quit_clicked), app);
     g_signal_connect(key_controller, "key-pressed", G_CALLBACK(on_key_pressed), app);
     g_signal_connect(window, "close-request", G_CALLBACK(on_window_close_request), app);
