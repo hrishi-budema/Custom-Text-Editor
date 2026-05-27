@@ -4,15 +4,15 @@
 static void load_editor_css(GdkDisplay *display) {
     GtkCssProvider *provider = gtk_css_provider_new();
     const gchar *css =
-        ".editor-toolbar {"
-        "  padding: 6px 8px;"
-        "  border-bottom: 1px solid #d0d0d0;"
-        "  background: #f3f3f3;"
-        "}"
         ".editor-status {"
         "  padding: 4px 8px;"
         "  border-top: 1px solid #d0d0d0;"
         "  background: #f3f3f3;"
+        "}"
+        ".editor-menu button {"
+        "  font-size: 0.9em;"
+        "  padding-top: 3px;"
+        "  padding-bottom: 3px;"
         "}"
         "textview,"
         "textview text {"
@@ -52,15 +52,23 @@ static void on_new_clicked(GtkButton *button, gpointer user_data) {
     run_or_defer_action(user_data, PENDING_ACTION_NEW);
 }
 
-static void on_open_clicked(GtkButton *button, gpointer user_data) {
-    (void)button;
+static void popdown_menu_button_popover(GtkButton *button) {
+    GtkWidget *popover = g_object_get_data(G_OBJECT(button), "menu-popover");
+
+    if (popover != NULL) {
+        gtk_popover_popdown(GTK_POPOVER(popover));
+    }
+}
+
+static void on_menu_open_clicked(GtkButton *button, gpointer user_data) {
+    popdown_menu_button_popover(button);
     run_or_defer_action(user_data, PENDING_ACTION_OPEN);
 }
 
-static void on_save_clicked(GtkButton *button, gpointer user_data) {
+static void on_menu_save_clicked(GtkButton *button, gpointer user_data) {
     AppWidgets *app = user_data;
 
-    (void)button;
+    popdown_menu_button_popover(button);
 
     if (app->current_file != NULL) {
         save_buffer_to_file(app, app->current_file);
@@ -69,13 +77,13 @@ static void on_save_clicked(GtkButton *button, gpointer user_data) {
     }
 }
 
-static void on_save_as_clicked(GtkButton *button, gpointer user_data) {
-    (void)button;
+static void on_menu_save_as_clicked(GtkButton *button, gpointer user_data) {
+    popdown_menu_button_popover(button);
     show_save_dialog(user_data, "Save File As");
 }
 
-static void on_quit_clicked(GtkButton *button, gpointer user_data) {
-    (void)button;
+static void on_menu_quit_clicked(GtkButton *button, gpointer user_data) {
+    popdown_menu_button_popover(button);
     run_or_defer_action(user_data, PENDING_ACTION_QUIT);
 }
 
@@ -135,7 +143,11 @@ void activate(GtkApplication *application, gpointer user_data) {
     GtkWidget *window = gtk_application_window_new(application);
     gtk_window_set_default_size(GTK_WINDOW(window), 900, 600);
 
+    GtkWidget *file_label = gtk_label_new("Untitled");
     GtkWidget *title_bar = gtk_header_bar_new();
+    gtk_label_set_ellipsize(GTK_LABEL(file_label), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_hexpand(file_label, TRUE);
+    gtk_header_bar_set_title_widget(GTK_HEADER_BAR(title_bar), file_label);
     gtk_header_bar_set_show_title_buttons(GTK_HEADER_BAR(title_bar), TRUE);
     gtk_header_bar_set_decoration_layout(GTK_HEADER_BAR(title_bar), ":minimize,maximize,close");
     gtk_window_set_titlebar(GTK_WINDOW(window), title_bar);
@@ -144,28 +156,37 @@ void activate(GtkApplication *application, gpointer user_data) {
 
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 
-    GtkWidget *toolbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *separator = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
-    GtkWidget *new_button = gtk_button_new_with_label("New");
+    GtkWidget *new_button = gtk_button_new_from_icon_name("document-new-symbolic");
     GtkWidget *open_button = gtk_button_new_with_label("Open");
     GtkWidget *save_button = gtk_button_new_with_label("Save");
-    GtkWidget *save_as_button = gtk_button_new_with_label("Save As");
     GtkWidget *load_more_button = gtk_button_new_with_label("Load More");
+    GtkWidget *menu_button = gtk_menu_button_new();
+    GtkWidget *menu_popover = gtk_popover_new();
+    GtkWidget *menu_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkWidget *save_as_button = gtk_button_new_with_label("Save As");
     GtkWidget *quit_button = gtk_button_new_with_label("Quit");
-    GtkWidget *file_label = gtk_label_new("Untitled");
-    gtk_widget_add_css_class(toolbar, "editor-toolbar");
-    gtk_label_set_xalign(GTK_LABEL(file_label), 0.0f);
-    gtk_label_set_ellipsize(GTK_LABEL(file_label), PANGO_ELLIPSIZE_END);
-    gtk_widget_set_hexpand(file_label, TRUE);
-    gtk_box_append(GTK_BOX(toolbar), new_button);
-    gtk_box_append(GTK_BOX(toolbar), open_button);
-    gtk_box_append(GTK_BOX(toolbar), save_button);
-    gtk_box_append(GTK_BOX(toolbar), save_as_button);
-    gtk_box_append(GTK_BOX(toolbar), load_more_button);
-    gtk_box_append(GTK_BOX(toolbar), separator);
-    gtk_box_append(GTK_BOX(toolbar), file_label);
-    gtk_box_append(GTK_BOX(toolbar), gtk_separator_new(GTK_ORIENTATION_VERTICAL));
-    gtk_box_append(GTK_BOX(toolbar), quit_button);
+
+    gtk_widget_add_css_class(new_button, "flat");
+    gtk_widget_add_css_class(menu_button, "flat");
+    gtk_widget_add_css_class(menu_box, "editor-menu");
+    gtk_widget_set_tooltip_text(new_button, "New file");
+    gtk_widget_set_tooltip_text(load_more_button, "Load more of the current file");
+    gtk_widget_set_tooltip_text(menu_button, "More options");
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu_button), "open-menu-symbolic");
+    gtk_popover_set_child(GTK_POPOVER(menu_popover), menu_box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu_button), menu_popover);
+    gtk_box_append(GTK_BOX(menu_box), open_button);
+    gtk_box_append(GTK_BOX(menu_box), save_button);
+    gtk_box_append(GTK_BOX(menu_box), save_as_button);
+    gtk_box_append(GTK_BOX(menu_box), quit_button);
+    g_object_set_data(G_OBJECT(open_button), "menu-popover", menu_popover);
+    g_object_set_data(G_OBJECT(save_button), "menu-popover", menu_popover);
+    g_object_set_data(G_OBJECT(save_as_button), "menu-popover", menu_popover);
+    g_object_set_data(G_OBJECT(quit_button), "menu-popover", menu_popover);
+
+    gtk_header_bar_pack_start(GTK_HEADER_BAR(title_bar), new_button);
+    gtk_header_bar_pack_end(GTK_HEADER_BAR(title_bar), menu_button);
+    gtk_header_bar_pack_end(GTK_HEADER_BAR(title_bar), load_more_button);
 
     GtkWidget *scroller = gtk_scrolled_window_new();
     gtk_widget_set_vexpand(scroller, TRUE);
@@ -186,7 +207,6 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_label_set_xalign(GTK_LABEL(status_label), 0.0f);
     gtk_box_append(GTK_BOX(status_bar), status_label);
 
-    gtk_box_append(GTK_BOX(root), toolbar);
     gtk_box_append(GTK_BOX(root), scroller);
     gtk_box_append(GTK_BOX(root), status_bar);
     gtk_window_set_child(GTK_WINDOW(window), root);
@@ -207,11 +227,11 @@ void activate(GtkApplication *application, gpointer user_data) {
 
     g_signal_connect(app->buffer, "changed", G_CALLBACK(on_buffer_changed), app);
     g_signal_connect(new_button, "clicked", G_CALLBACK(on_new_clicked), app);
-    g_signal_connect(open_button, "clicked", G_CALLBACK(on_open_clicked), app);
-    g_signal_connect(save_button, "clicked", G_CALLBACK(on_save_clicked), app);
-    g_signal_connect(save_as_button, "clicked", G_CALLBACK(on_save_as_clicked), app);
+    g_signal_connect(open_button, "clicked", G_CALLBACK(on_menu_open_clicked), app);
+    g_signal_connect(save_button, "clicked", G_CALLBACK(on_menu_save_clicked), app);
+    g_signal_connect(save_as_button, "clicked", G_CALLBACK(on_menu_save_as_clicked), app);
     g_signal_connect(load_more_button, "clicked", G_CALLBACK(on_load_more_clicked), app);
-    g_signal_connect(quit_button, "clicked", G_CALLBACK(on_quit_clicked), app);
+    g_signal_connect(quit_button, "clicked", G_CALLBACK(on_menu_quit_clicked), app);
     g_signal_connect(key_controller, "key-pressed", G_CALLBACK(on_key_pressed), app);
     g_signal_connect(window, "close-request", G_CALLBACK(on_window_close_request), app);
     g_object_set_data_full(G_OBJECT(window), "app-widgets", app, free_app_widgets);
