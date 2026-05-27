@@ -2,6 +2,16 @@
 
 A simple GUI-based text editor written in C with GTK4.
 
+## Scope Adjustment
+
+Based on the TA feedback, the project scope was reduced to a single GTK interface.
+The following ideas from the original proposal are intentionally deferred and are
+not part of the current implementation:
+
+- an `ncurses` terminal interface
+- syntax highlighting
+- simultaneous editing across terminal and GUI interfaces
+
 ## Final Scope
 
 This project focuses on a single GTK interface for editing plain text files.
@@ -10,10 +20,13 @@ The app currently provides:
 
 - `New`, `Open`, `Save`, `Save As`, and `Quit` actions
 - a large monospace text editing area
+- a piece-table-backed editing model for document changes
 - file picker dialogs for opening and saving files
 - lazy loading for large text files, with `Load More` to append the next chunk
+- Linux/WSL file-size and RAM-aware status messages using `stat`, `sysinfo`, `/proc`, and `sysconf`
 - unsaved-change protection before replacing or closing the current document
 - keyboard shortcuts for common actions
+- a split source layout across `main`, `ui`, `dialogs`, `editor`, `piece_table`, and `system_info` modules
 
 ## Shortcuts
 
