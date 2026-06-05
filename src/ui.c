@@ -37,6 +37,22 @@ static void load_editor_css(GdkDisplay *display) {
         ".find-bar-inner entry {"
         "  min-width: 160px;"
         "  margin-right: 8px;"
+        "}"
+        "scrollbar {"
+        "  min-width: 14px;"
+        "  min-height: 14px;"
+        "}"
+        "scrollbar.vertical slider {"
+        "  min-width: 14px;"
+        "  min-height: 30px;"
+        "  border-radius: 7px;"
+        "  margin: 2px;"
+        "}"
+        "scrollbar.horizontal slider {"
+        "  min-height: 14px;"
+        "  min-width: 30px;"
+        "  border-radius: 7px;"
+        "  margin: 2px;"
         "}";
 
     gtk_css_provider_load_from_data(provider, css, -1);
@@ -265,6 +281,11 @@ static void on_autocorrect_toggled(GtkCheckButton *check, gpointer user_data) {
 static void on_read_only_toggled(GtkCheckButton *check, gpointer user_data) {
     toggle_read_only(user_data,
                      gtk_check_button_get_active(check));
+}
+
+static void on_menu_goto_clicked(GtkButton *button, gpointer user_data) {
+    popdown_menu_button_popover(button);
+    goto_line_dialog(user_data);
 }
 
 static void on_syntax_highlight_toggled(GtkCheckButton *check,
@@ -553,6 +574,14 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_popover_set_child(GTK_POPOVER(menu_popover), menu_scroller);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu_button), menu_popover);
 
+    /* Quick-access strip (always visible at top, no scrolling needed) */
+    GtkWidget *goto_top_btn = make_menu_button("Go to Line…", menu_popover);
+    GtkWidget *quit_top_btn = make_menu_button("Quit",         menu_popover);
+    gtk_box_append(GTK_BOX(menu_box), goto_top_btn);
+    gtk_box_append(GTK_BOX(menu_box), quit_top_btn);
+    gtk_box_append(GTK_BOX(menu_box),
+                   gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+
     /* File section */
     gtk_box_append(GTK_BOX(menu_box),
                    make_menu_section_label("File", menu_popover));
@@ -788,6 +817,8 @@ void activate(GtkApplication *application, gpointer user_data) {
     g_signal_connect(font_btn,         "clicked", G_CALLBACK(on_menu_font_clicked),    app);
     g_signal_connect(zoom_in_btn,      "clicked", G_CALLBACK(on_menu_zoom_in_clicked), app);
     g_signal_connect(zoom_out_btn,     "clicked", G_CALLBACK(on_menu_zoom_out_clicked),app);
+    g_signal_connect(goto_top_btn,     "clicked", G_CALLBACK(on_menu_goto_clicked),    app);
+    g_signal_connect(quit_top_btn,     "clicked", G_CALLBACK(on_menu_quit_clicked),    app);
     g_signal_connect(quit_btn,         "clicked", G_CALLBACK(on_menu_quit_clicked),    app);
 
     g_signal_connect(prev_button,        "clicked",  G_CALLBACK(on_find_prev_clicked),    app);
