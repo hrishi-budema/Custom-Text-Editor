@@ -1,3 +1,7 @@
+/**
+ * @file ui_callbacks.h
+ * @brief GTK signal callbacks for editor widgets and window actions.
+ */
 #ifndef UI_CALLBACKS_H
 #define UI_CALLBACKS_H
 

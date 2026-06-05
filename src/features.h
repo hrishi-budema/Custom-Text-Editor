@@ -1,3 +1,7 @@
+/**
+ * @file features.h
+ * @brief UI feature toggles such as theme, font, zoom, recents, and printing.
+ */
 #ifndef FEATURES_H
 #define FEATURES_H
 

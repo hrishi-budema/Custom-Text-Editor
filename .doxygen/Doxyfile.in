@@ -1,0 +1,38 @@
+PROJECT_NAME           = "Custom Text Editor"
+PROJECT_BRIEF          = "GTK4 text editor built in C around a piece-table core."
+OUTPUT_DIRECTORY       = "@DOXYGEN_BINARY_DIR@/docs"
+
+INPUT                  = "@DOXYGEN_SOURCE_DIR@/README.md" \
+                         "@DOXYGEN_SOURCE_DIR@/src"
+FILE_PATTERNS          = *.c \
+                         *.h \
+                         *.md
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */build/* \
+                         */build-wsl/*
+
+USE_MDFILE_AS_MAINPAGE = "@DOXYGEN_SOURCE_DIR@/README.md"
+STRIP_FROM_PATH        = "@DOXYGEN_SOURCE_DIR@"
+FULL_PATH_NAMES        = YES
+
+OPTIMIZE_OUTPUT_FOR_C  = YES
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = NO
+SORT_MEMBER_DOCS       = NO
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+HTML_DYNAMIC_SECTIONS  = YES
+HTML_TIMESTAMP         = NO
+
+GENERATE_LATEX         = NO
+GENERATE_MAN           = NO
+GENERATE_RTF           = NO
+GENERATE_XML           = NO
+
+SOURCE_BROWSER         = YES
+INLINE_SOURCES         = NO
+REFERENCED_BY_RELATION = YES
+REFERENCES_RELATION    = YES
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO

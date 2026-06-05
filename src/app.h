@@ -1,3 +1,7 @@
+/**
+ * @file app.h
+ * @brief Shared application state and cross-module editor helpers.
+ */
 #ifndef APP_H
 #define APP_H
 
@@ -11,9 +15,11 @@ typedef struct _PieceTable PieceTable;
 typedef struct _UndoHistory UndoHistory;
 
 enum {
+    /** Number of lines loaded at a time when reading large files lazily. */
     LAZY_LOAD_LINES_PER_CHUNK = 200
 };
 
+/** Actions that may be deferred until unsaved changes are resolved. */
 typedef enum {
     PENDING_ACTION_NONE,
     PENDING_ACTION_NEW,
@@ -22,6 +28,7 @@ typedef enum {
     PENDING_ACTION_QUIT
 } PendingAction;
 
+/** Core editor state shared across the window, active tab, and feature modules. */
 typedef struct {
     /* ── Window-level (shared across all tabs) ── */
     GtkWindow     *window;

@@ -1,3 +1,7 @@
+/**
+ * @file search.h
+ * @brief Find and replace actions for the active editor buffer.
+ */
 #ifndef SEARCH_H
 #define SEARCH_H
 

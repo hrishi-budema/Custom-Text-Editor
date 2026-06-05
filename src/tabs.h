@@ -1,12 +1,16 @@
+/**
+ * @file tabs.h
+ * @brief Multi-tab editor state and notebook tab management.
+ */
 #ifndef TABS_H
 #define TABS_H
 
 #include "app.h"
 
-/* Forward declaration so TabCtx can point at TabData. */
+/** Forward declaration so TabCtx can point at TabData. */
 typedef struct _TabData TabData;
 
-/*
+/**
  * Thin context struct shared by all per-tab rename callbacks.
  * One instance per TabData, freed in tab_free_doc().
  */
@@ -15,10 +19,10 @@ typedef struct {
     TabData    *t;
 } TabCtx;
 
-/*
+/**
  * Per-tab state. One instance exists for every open editor tab.
  * When a tab is active, its fields are mirrored into AppWidgets'
- * convenience pointers (app->buffer, app->text_view, …).
+ * convenience pointers (app->buffer, app->text_view, etc.).
  * When a tab is inactive, this struct is the canonical source of truth.
  */
 struct _TabData {
@@ -73,32 +77,32 @@ struct _TabData {
     gpointer          autocorrect_pending;
 };
 
-/*
+/**
  * Create a new blank editor tab, append it to app->notebook, make it
  * active, and update all app->* convenience fields.
  * Must be called AFTER features_init().
  */
 TabData *tab_new(AppWidgets *app);
 
-/*
+/**
  * Switch the active notebook page, saving the outgoing tab first.
  * No-op if idx is already the current tab.
  */
 void tab_switch(AppWidgets *app, gint idx);
 
-/*
+/**
  * Close the tab at idx, freeing its document resources.
  * If it was the last tab, a fresh blank document is created automatically.
  */
 void tab_close(AppWidgets *app, gint idx);
 
-/*
+/**
  * Refresh the notebook tab-header label from app->current_file /
  * tab_custom_name and app->is_modified for the currently active tab.
  */
 void tab_update_label(AppWidgets *app);
 
-/*
+/**
  * Start an inline rename on the currently active tab.
  * Shows a GtkEntry in the tab header, pre-filled with the current name.
  * The user presses Enter to confirm or Escape to cancel.
@@ -106,13 +110,13 @@ void tab_update_label(AppWidgets *app);
  */
 void tab_rename_start(AppWidgets *app);
 
-/*
+/**
  * Save the current tab's live app->* state into its TabData, then
  * free every tab's document resources. Call from free_app_widgets().
  */
 void tabs_cleanup(AppWidgets *app);
 
-/*
+/**
  * GtkNotebook "switch-page" signal handler.
  * Calls tab_switch(app, page_num) to swap all app->* convenience fields.
  */

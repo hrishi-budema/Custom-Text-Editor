@@ -1,3 +1,7 @@
+/**
+ * @file system_info.h
+ * @brief File-size and system-memory reporting for status messages.
+ */
 #ifndef SYSTEM_INFO_H
 #define SYSTEM_INFO_H
 

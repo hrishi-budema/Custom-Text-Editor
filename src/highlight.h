@@ -1,8 +1,13 @@
+/**
+ * @file highlight.h
+ * @brief Syntax-highlighting setup, scheduling, and language detection.
+ */
 #ifndef HIGHLIGHT_H
 #define HIGHLIGHT_H
 
 #include "app.h"
 
+/** Supported syntax-highlighting language modes. */
 typedef enum {
     HL_NONE       = 0,
     HL_C          = 1,

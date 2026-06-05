@@ -1,3 +1,7 @@
+/**
+ * @file autocorrect.h
+ * @brief Word-level autocorrect helpers and buffer hooks.
+ */
 #ifndef AUTOCORRECT_H
 #define AUTOCORRECT_H
 
