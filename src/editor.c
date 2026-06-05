@@ -262,6 +262,8 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
     history_clear(app->history);
     app->lazy_stream = lazy_stream;
     app->loaded_line_count = 0;
+    highlight_cancel(app);
+    highlight_clear(app);
     replace_buffer_contents(app, "", 0);
     set_current_file(app, file);
     load_next_chunk(app, TRUE);

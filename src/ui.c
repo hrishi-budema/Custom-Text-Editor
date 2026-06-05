@@ -283,6 +283,9 @@ static void on_read_only_toggled(GtkCheckButton *check, gpointer user_data) {
                      gtk_check_button_get_active(check));
 }
 
+/* forward declaration — goto_line_dialog is defined later in this file */
+static void goto_line_dialog(AppWidgets *app);
+
 static void on_menu_goto_clicked(GtkButton *button, gpointer user_data) {
     popdown_menu_button_popover(button);
     goto_line_dialog(user_data);

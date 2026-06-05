@@ -72,6 +72,27 @@ static const gchar *SH_KEYWORDS[] = {
     NULL
 };
 
+static const gchar *JAVA_KEYWORDS[] = {
+    "abstract", "assert", "break", "case", "catch", "class", "const",
+    "continue", "default", "do", "else", "enum", "extends", "final",
+    "finally", "for", "goto", "if", "implements", "import", "instanceof",
+    "interface", "native", "new", "package", "private", "protected",
+    "public", "return", "static", "strictfp", "super", "switch",
+    "synchronized", "this", "throw", "throws", "transient", "try",
+    "volatile", "while", "var", "record", "sealed", "permits", "yield",
+    "true", "false", "null",
+    NULL
+};
+
+static const gchar *JAVA_TYPES[] = {
+    "boolean", "byte", "char", "double", "float", "int", "long", "short",
+    "void", "String", "Object", "Integer", "Long", "Double", "Float",
+    "Boolean", "Byte", "Character", "Short", "Number",
+    "List", "ArrayList", "Map", "HashMap", "Set", "HashSet", "LinkedList",
+    "Optional", "Stream", "Iterator", "StringBuilder", "Exception",
+    NULL
+};
+
 /* ---- Utilities ----------------------------------------------------------- */
 
 static gboolean is_in_list(const gchar *word, const gchar **list) {
@@ -372,6 +393,276 @@ static void tokenize_js(AppWidgets *app, const gchar *text, gsize len) {
     }
 }
 
+/* ---- Java tokenizer ------------------------------------------------------ */
+
+static void tokenize_java(AppWidgets *app, const gchar *text, gsize len) {
+    gsize i = 0;
+
+    while (i < len) {
+        guchar ch = (guchar)text[i];
+
+        /* Block comment */
+        if (ch == '/' && i + 1 < len && text[i + 1] == '*') {
+            gsize start = i;
+            i += 2;
+            while (i + 1 < len) {
+                if (text[i] == '*' && text[i + 1] == '/') { i += 2; break; }
+                i++;
+            }
+            apply_tag_at(app, text, start, i, "hl-comment");
+            continue;
+        }
+
+        /* Line comment */
+        if (ch == '/' && i + 1 < len && text[i + 1] == '/') {
+            gsize start = i;
+            while (i < len && text[i] != '\n') i++;
+            apply_tag_at(app, text, start, i, "hl-comment");
+            continue;
+        }
+
+        /* String literal */
+        if (ch == '"') {
+            gsize start = i++;
+            /* Text block: """ ... """ (Java 13+) */
+            if (i + 1 < len && text[i] == '"' && text[i + 1] == '"') {
+                i += 2;
+                while (i + 2 < len) {
+                    if (text[i] == '"' && text[i+1] == '"' && text[i+2] == '"') {
+                        i += 3; break;
+                    }
+                    i++;
+                }
+            } else {
+                while (i < len && text[i] != '"' && text[i] != '\n') {
+                    if (text[i] == '\\') i++;
+                    i++;
+                }
+                if (i < len && text[i] == '"') i++;
+            }
+            apply_tag_at(app, text, start, i, "hl-string");
+            continue;
+        }
+
+        /* Char literal */
+        if (ch == '\'') {
+            gsize start = i++;
+            while (i < len && text[i] != '\'' && text[i] != '\n') {
+                if (text[i] == '\\') i++;
+                i++;
+            }
+            if (i < len && text[i] == '\'') i++;
+            apply_tag_at(app, text, start, i, "hl-string");
+            continue;
+        }
+
+        /* Annotation */
+        if (ch == '@') {
+            gsize start = i++;
+            while (i < len && (g_ascii_isalnum(text[i]) || text[i] == '_')) i++;
+            apply_tag_at(app, text, start, i, "hl-preproc");
+            continue;
+        }
+
+        /* Number */
+        if (g_ascii_isdigit(ch) ||
+            (ch == '.' && i + 1 < len && g_ascii_isdigit(text[i + 1]))) {
+            gsize start = i;
+            if (ch == '0' && i + 1 < len &&
+                (text[i+1] == 'x' || text[i+1] == 'X' ||
+                 text[i+1] == 'b' || text[i+1] == 'B')) {
+                i += 2;
+                while (i < len && g_ascii_isalnum(text[i])) i++;
+            } else {
+                while (i < len &&
+                       (g_ascii_isdigit(text[i]) || text[i] == '.' ||
+                        text[i] == 'e' || text[i] == 'E' ||
+                        text[i] == 'f' || text[i] == 'F' ||
+                        text[i] == 'l' || text[i] == 'L' ||
+                        text[i] == '_')) i++;
+            }
+            apply_tag_at(app, text, start, i, "hl-number");
+            continue;
+        }
+
+        /* Identifier / keyword / type */
+        if (g_ascii_isalpha(ch) || ch == '_') {
+            gsize start = i;
+            while (i < len && (g_ascii_isalnum(text[i]) || text[i] == '_')) i++;
+            gsize wlen = i - start;
+            if (wlen > 0 && wlen < 64) {
+                gchar word[64];
+                memcpy(word, text + start, wlen);
+                word[wlen] = '\0';
+                if (is_in_list(word, JAVA_KEYWORDS))
+                    apply_tag_at(app, text, start, i, "hl-keyword");
+                else if (is_in_list(word, JAVA_TYPES))
+                    apply_tag_at(app, text, start, i, "hl-type");
+            }
+            continue;
+        }
+
+        i++;
+    }
+}
+
+/* ---- CSS tokenizer ------------------------------------------------------- */
+
+static void tokenize_css(AppWidgets *app, const gchar *text, gsize len) {
+    gsize i = 0;
+    gint  depth = 0;   /* brace depth: 0 = selector region, 1+ = rule body */
+
+    while (i < len) {
+        guchar ch = (guchar)text[i];
+
+        /* Block comment */
+        if (ch == '/' && i + 1 < len && text[i + 1] == '*') {
+            gsize start = i;
+            i += 2;
+            while (i + 1 < len) {
+                if (text[i] == '*' && text[i + 1] == '/') { i += 2; break; }
+                i++;
+            }
+            apply_tag_at(app, text, start, i, "hl-comment");
+            continue;
+        }
+
+        /* String */
+        if (ch == '"' || ch == '\'') {
+            gsize start = i;
+            guchar q = ch; i++;
+            while (i < len && (guchar)text[i] != q && text[i] != '\n') {
+                if (text[i] == '\\') i++;
+                i++;
+            }
+            if (i < len) i++;
+            apply_tag_at(app, text, start, i, "hl-string");
+            continue;
+        }
+
+        /* At-rule: @media, @import, @keyframes … */
+        if (ch == '@') {
+            gsize start = i++;
+            while (i < len && (g_ascii_isalnum(text[i]) || text[i] == '-')) i++;
+            apply_tag_at(app, text, start, i, "hl-preproc");
+            continue;
+        }
+
+        /* Hex colour or ID selector: # followed by hex digits */
+        if (ch == '#' && i + 1 < len && g_ascii_isxdigit(text[i + 1])) {
+            gsize start = i++;
+            while (i < len && g_ascii_isxdigit(text[i])) i++;
+            apply_tag_at(app, text, start, i, "hl-number");
+            continue;
+        }
+
+        /* Brace tracking */
+        if (ch == '{') { depth++; i++; continue; }
+        if (ch == '}') { if (depth > 0) depth--; i++; continue; }
+
+        /* Property name inside a rule body: word immediately before ':' */
+        if (depth > 0 && (g_ascii_isalpha(ch) || ch == '-')) {
+            gsize start = i;
+            while (i < len && (g_ascii_isalnum(text[i]) || text[i] == '-')) i++;
+            /* peek for ':' (allow optional spaces) */
+            gsize j = i;
+            while (j < len && text[j] == ' ') j++;
+            if (j < len && text[j] == ':' && (j + 1 >= len || text[j + 1] != ':')) {
+                apply_tag_at(app, text, start, i, "hl-type");
+            }
+            continue;
+        }
+
+        /* Number with optional unit (px, em, rem, %, …) */
+        if (g_ascii_isdigit(ch) ||
+            (ch == '.' && i + 1 < len && g_ascii_isdigit(text[i + 1]))) {
+            gsize start = i;
+            while (i < len && (g_ascii_isdigit(text[i]) || text[i] == '.')) i++;
+            /* unit suffix */
+            while (i < len && g_ascii_isalpha(text[i])) i++;
+            /* % */
+            if (i < len && text[i] == '%') i++;
+            apply_tag_at(app, text, start, i, "hl-number");
+            continue;
+        }
+
+        i++;
+    }
+}
+
+/* ---- HTML tokenizer ------------------------------------------------------ */
+
+static void tokenize_html(AppWidgets *app, const gchar *text, gsize len) {
+    gsize i = 0;
+
+    while (i < len) {
+        if ((guchar)text[i] != '<') { i++; continue; }
+
+        /* HTML comment: <!-- ... --> */
+        if (i + 3 < len &&
+            text[i+1] == '!' && text[i+2] == '-' && text[i+3] == '-') {
+            gsize start = i;
+            i += 4;
+            while (i + 2 < len) {
+                if (text[i] == '-' && text[i+1] == '-' && text[i+2] == '>') {
+                    i += 3; break;
+                }
+                i++;
+            }
+            apply_tag_at(app, text, start, i, "hl-comment");
+            continue;
+        }
+
+        /* DOCTYPE / CDATA: <! ... > */
+        if (i + 1 < len && text[i+1] == '!') {
+            gsize start = i;
+            while (i < len && text[i] != '>') i++;
+            if (i < len) i++;
+            apply_tag_at(app, text, start, i, "hl-preproc");
+            continue;
+        }
+
+        /* Tag: < [/] tagname attributes > */
+        i++;  /* skip '<' */
+        if (i < len && text[i] == '/') i++;  /* skip '/' for closing tags */
+
+        /* Tag name */
+        gsize name_start = i;
+        while (i < len && (g_ascii_isalnum(text[i]) ||
+                            text[i] == '-' || text[i] == ':')) i++;
+        if (i > name_start)
+            apply_tag_at(app, text, name_start, i, "hl-keyword");
+
+        /* Attributes until '>' or '/>' */
+        while (i < len && text[i] != '>') {
+            guchar ach = (guchar)text[i];
+
+            /* Attribute name */
+            if (g_ascii_isalpha(ach) || ach == '_' || ach == '-') {
+                gsize astart = i;
+                while (i < len && (g_ascii_isalnum(text[i]) ||
+                                    text[i] == '-' || text[i] == '_' ||
+                                    text[i] == ':')) i++;
+                apply_tag_at(app, text, astart, i, "hl-type");
+                continue;
+            }
+
+            /* Attribute value */
+            if (ach == '"' || ach == '\'') {
+                gsize vstart = i;
+                guchar q = ach; i++;
+                while (i < len && (guchar)text[i] != q) i++;
+                if (i < len) i++;
+                apply_tag_at(app, text, vstart, i, "hl-string");
+                continue;
+            }
+
+            i++;
+        }
+        if (i < len) i++;  /* skip '>' */
+    }
+}
+
 /* ---- Shell tokenizer ----------------------------------------------------- */
 
 static void tokenize_shell(AppWidgets *app, const gchar *text, gsize len) {
@@ -508,6 +799,18 @@ void highlight_detect_language(AppWidgets *app) {
                  g_ascii_strcasecmp(dot, "bash") == 0 ||
                  g_ascii_strcasecmp(dot, "zsh")  == 0)
             app->highlight_lang = HL_SHELL;
+
+        else if (g_ascii_strcasecmp(dot, "java") == 0)
+            app->highlight_lang = HL_JAVA;
+
+        else if (g_ascii_strcasecmp(dot, "css")  == 0)
+            app->highlight_lang = HL_CSS;
+
+        else if (g_ascii_strcasecmp(dot, "html") == 0 ||
+                 g_ascii_strcasecmp(dot, "htm")  == 0 ||
+                 g_ascii_strcasecmp(dot, "xml")  == 0 ||
+                 g_ascii_strcasecmp(dot, "svg")  == 0)
+            app->highlight_lang = HL_HTML;
     }
 
     g_free(name);
@@ -547,6 +850,9 @@ void highlight_apply(AppWidgets *app) {
     case HL_PYTHON:     tokenize_python(app, text, len); break;
     case HL_JAVASCRIPT: tokenize_js(app, text, len);     break;
     case HL_SHELL:      tokenize_shell(app, text, len);  break;
+    case HL_JAVA:       tokenize_java(app, text, len);   break;
+    case HL_CSS:        tokenize_css(app, text, len);    break;
+    case HL_HTML:       tokenize_html(app, text, len);   break;
     default:            break;
     }
 

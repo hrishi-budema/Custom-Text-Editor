@@ -8,7 +8,10 @@ typedef enum {
     HL_C          = 1,
     HL_PYTHON     = 2,
     HL_JAVASCRIPT = 3,
-    HL_SHELL      = 4
+    HL_SHELL      = 4,
+    HL_JAVA       = 5,
+    HL_CSS        = 6,
+    HL_HTML       = 7
 } HighlightLanguage;
 
 void highlight_init(AppWidgets *app);
