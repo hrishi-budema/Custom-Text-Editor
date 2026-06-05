@@ -173,6 +173,7 @@ void toggle_dark_mode(AppWidgets *app, gboolean active) {
 
     update_current_line_highlight(app);
     highlight_update_colors(app);
+    gtk_widget_queue_draw(app->line_number_area);
 }
 
 /* ---- Word wrap ----------------------------------------------------------- */

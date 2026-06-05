@@ -53,9 +53,17 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
         gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
     gdouble scroll_y = gtk_adjustment_get_value(vadj);
 
-    cairo_set_source_rgb(cr, 0.94, 0.94, 0.94);
+    if (app->dark_mode) {
+        cairo_set_source_rgb(cr, 0.18, 0.18, 0.18);
+    } else {
+        cairo_set_source_rgb(cr, 0.94, 0.94, 0.94);
+    }
     cairo_paint(cr);
-    cairo_set_source_rgb(cr, 0.80, 0.80, 0.80);
+    if (app->dark_mode) {
+        cairo_set_source_rgb(cr, 0.35, 0.35, 0.35);
+    } else {
+        cairo_set_source_rgb(cr, 0.80, 0.80, 0.80);
+    }
     cairo_set_line_width(cr, 1.0);
     cairo_move_to(cr, width - 0.5, 0);
     cairo_line_to(cr, width - 0.5, height);
@@ -86,7 +94,10 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
         (void)th;
         pango_layout_get_pixel_size(layout, &tw, &th);
 
-        cairo_set_source_rgb(cr, 0.47, 0.47, 0.47);
+        if (app->dark_mode)
+            cairo_set_source_rgb(cr, 0.65, 0.65, 0.65);
+        else
+            cairo_set_source_rgb(cr, 0.47, 0.47, 0.47);
         cairo_move_to(cr, (gdouble)(width - tw - 8), draw_y + 2.0);
         pango_cairo_show_layout(cr, layout);
 
