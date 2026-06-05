@@ -55,7 +55,7 @@ static void load_editor_css(GdkDisplay *display) {
         "  margin: 2px;"
         "}";
 
-    gtk_css_provider_load_from_data(provider, css, -1);
+    gtk_css_provider_load_from_string(provider, css);
     gtk_style_context_add_provider_for_display(
         display, GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -282,9 +282,6 @@ static void on_read_only_toggled(GtkCheckButton *check, gpointer user_data) {
     toggle_read_only(user_data,
                      gtk_check_button_get_active(check));
 }
-
-/* forward declaration — goto_line_dialog is defined later in this file */
-static void goto_line_dialog(AppWidgets *app);
 
 static void on_menu_goto_clicked(GtkButton *button, gpointer user_data) {
     popdown_menu_button_popover(button);
