@@ -1,4 +1,5 @@
 #include "app.h"
+#include "autocorrect.h"
 #include "history.h"
 #include "piece_table.h"
 #include "system_info.h"
@@ -134,6 +135,8 @@ void free_app_widgets(gpointer data) {
     if (app->history != NULL) {
         history_free(app->history);
     }
+
+    autocorrect_cancel_pending(app);
 
     g_free(app);
 }

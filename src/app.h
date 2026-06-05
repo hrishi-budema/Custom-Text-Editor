@@ -50,6 +50,10 @@ typedef struct {
     GtkEntry *find_entry;
     GtkEntry *replace_entry;
     GtkTextTag *search_tag;
+
+    gboolean autocorrect_enabled;
+    guint autocorrect_idle_id;
+    gpointer autocorrect_pending;
 } AppWidgets;
 
 void free_app_widgets(gpointer data);

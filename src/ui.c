@@ -1,4 +1,5 @@
 #include "app.h"
+#include "autocorrect.h"
 #include "history.h"
 #include "piece_table.h"
 #include "search.h"
@@ -99,6 +100,13 @@ static void on_menu_save_as_clicked(GtkButton *button, gpointer user_data) {
 static void on_menu_quit_clicked(GtkButton *button, gpointer user_data) {
     popdown_menu_button_popover(button);
     run_or_defer_action(user_data, PENDING_ACTION_QUIT);
+}
+
+static void on_autocorrect_toggled(GtkCheckButton *check, gpointer user_data) {
+    AppWidgets *app = user_data;
+
+    app->autocorrect_enabled = gtk_check_button_get_active(check);
+    set_status(app, app->autocorrect_enabled ? "Autocorrect on." : "Autocorrect off.");
 }
 
 static void on_undo_clicked(GtkButton *button, gpointer user_data) {
@@ -250,6 +258,7 @@ void activate(GtkApplication *application, gpointer user_data) {
     GtkWidget *save_button = gtk_button_new_with_label("Save");
     GtkWidget *save_as_button = gtk_button_new_with_label("Save As");
     GtkWidget *quit_button = gtk_button_new_with_label("Quit");
+    GtkWidget *autocorrect_check = gtk_check_button_new_with_label("Autocorrect");
 
     gtk_widget_add_css_class(new_button, "flat");
     gtk_widget_add_css_class(undo_button, "flat");
@@ -267,6 +276,7 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_box_append(GTK_BOX(menu_box), open_button);
     gtk_box_append(GTK_BOX(menu_box), save_button);
     gtk_box_append(GTK_BOX(menu_box), save_as_button);
+    gtk_box_append(GTK_BOX(menu_box), autocorrect_check);
     gtk_box_append(GTK_BOX(menu_box), quit_button);
     g_object_set_data(G_OBJECT(open_button), "menu-popover", menu_popover);
     g_object_set_data(G_OBJECT(save_button), "menu-popover", menu_popover);
@@ -359,6 +369,9 @@ void activate(GtkApplication *application, gpointer user_data) {
     app->find_entry = GTK_ENTRY(find_entry);
     app->replace_entry = GTK_ENTRY(replace_entry);
     app->search_tag = search_tag;
+    app->autocorrect_enabled = TRUE;
+
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(autocorrect_check), TRUE);
 
     set_load_more_available(app, FALSE);
     update_window_title(app);
@@ -367,6 +380,8 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_widget_add_controller(window, key_controller);
 
     g_signal_connect(app->buffer, "changed", G_CALLBACK(on_buffer_changed), app);
+    g_signal_connect_after(app->buffer, "insert-text", G_CALLBACK(autocorrect_on_insert), app);
+    g_signal_connect(autocorrect_check, "toggled", G_CALLBACK(on_autocorrect_toggled), app);
     g_signal_connect(new_button, "clicked", G_CALLBACK(on_new_clicked), app);
     g_signal_connect(undo_button, "clicked", G_CALLBACK(on_undo_clicked), app);
     g_signal_connect(redo_button, "clicked", G_CALLBACK(on_redo_clicked), app);
