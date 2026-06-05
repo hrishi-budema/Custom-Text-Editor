@@ -507,8 +507,6 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_widget_set_hexpand(file_label, TRUE);
     gtk_header_bar_set_title_widget(GTK_HEADER_BAR(title_bar), file_label);
     gtk_header_bar_set_show_title_buttons(GTK_HEADER_BAR(title_bar), TRUE);
-    gtk_header_bar_set_decoration_layout(GTK_HEADER_BAR(title_bar),
-                                          ":minimize,maximize,close");
     gtk_window_set_titlebar(GTK_WINDOW(window), title_bar);
 
     load_editor_css(gtk_widget_get_display(window));
@@ -538,9 +536,21 @@ void activate(GtkApplication *application, gpointer user_data) {
 
     /* ---- Hamburger menu ---- */
     GtkWidget *menu_popover = gtk_popover_new();
-    GtkWidget *menu_box     = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_popover_set_has_arrow(GTK_POPOVER(menu_popover), FALSE);
+
+    GtkWidget *menu_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_add_css_class(menu_box, "editor-menu");
-    gtk_popover_set_child(GTK_POPOVER(menu_popover), menu_box);
+    gtk_widget_set_size_request(menu_box, 240, -1);
+
+    /* Wrap in a scrolled window so the menu never exceeds the screen height */
+    GtkWidget *menu_scroller = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(menu_scroller),
+                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_max_content_height(
+        GTK_SCROLLED_WINDOW(menu_scroller), 500);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(menu_scroller), menu_box);
+
+    gtk_popover_set_child(GTK_POPOVER(menu_popover), menu_scroller);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu_button), menu_popover);
 
     /* File section */
