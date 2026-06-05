@@ -74,6 +74,7 @@ This project focuses on a single GTK4 interface for editing plain text files.
 | Ctrl+G | Next match |
 | Ctrl+Shift+G | Previous match |
 | Escape | Close Find bar |
+| Ctrl+L | Go to line |
 
 ## Build
 

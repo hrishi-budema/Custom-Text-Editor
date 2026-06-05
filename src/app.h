@@ -24,9 +24,12 @@ typedef enum {
 typedef struct {
     GtkWindow *window;
     GtkTextBuffer *buffer;
+    GtkWidget *text_view;
     GtkLabel *status_label;
+    GtkLabel *stats_label;
     GtkLabel *file_label;
     GtkWidget *load_more_button;
+    GtkWidget *line_number_area;
     PieceTable *piece_table;
     GString *rendered_text_cache;
     GFile *current_file;
@@ -81,6 +84,8 @@ void show_save_dialog(AppWidgets *app, const char *title);
 void run_or_defer_action(AppWidgets *app, PendingAction action);
 void show_unsaved_changes_dialog(AppWidgets *app, PendingAction action);
 
+void update_stats(AppWidgets *app);
+void goto_line_dialog(AppWidgets *app);
 void activate(GtkApplication *application, gpointer user_data);
 
 #endif

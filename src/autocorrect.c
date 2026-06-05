@@ -353,6 +353,8 @@ static gboolean apply_correction(gpointer user_data) {
 
     sync_piece_table_with_buffer(app);
     set_modified(app, TRUE);
+    update_stats(app);
+    gtk_widget_queue_draw(app->line_number_area);
 
     g_free(pc->replacement);
     g_free(pc);
