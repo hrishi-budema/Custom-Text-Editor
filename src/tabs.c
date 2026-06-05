@@ -95,12 +95,12 @@ static void on_tab_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     gtk_widget_queue_draw(GTK_WIDGET(user_data));
 }
 
-/* ── Tab header close button ───────────────────────────────────────────────── */
+/* ── Tab header: close button ──────────────────────────────────────────────── */
 
 static void on_tab_close_clicked(GtkButton *button, gpointer user_data) {
-    AppWidgets *app  = user_data;
+    AppWidgets *app   = user_data;
     TabData    *target = g_object_get_data(G_OBJECT(button), "tab-data");
-    guint       n    = app->tabs->len;
+    guint       n     = app->tabs->len;
 
     for (guint i = 0; i < n; i++) {
         if (g_ptr_array_index(app->tabs, i) == target) {
@@ -125,16 +125,135 @@ void tab_update_label(AppWidgets *app) {
     gint idx = app->current_tab_idx;
     if (idx < 0 || idx >= (gint)app->tabs->len) return;
 
-    TabData *t   = g_ptr_array_index(app->tabs, idx);
-    gchar   *name = get_document_name(app);
-    gchar   *full = g_strdup_printf("%s%s",
-                                     app->is_modified ? "● " : "", name);
+    TabData *t = g_ptr_array_index(app->tabs, idx);
+
+    /* Don't overwrite the rename entry while it is open. */
+    if (t->tab_entry && gtk_widget_get_visible(t->tab_entry)) return;
+
+    gchar *base;
+    if (t->tab_custom_name) {
+        base = g_strdup(t->tab_custom_name);
+    } else {
+        base = get_document_name(app);
+    }
+
+    gchar *full = g_strdup_printf("%s%s", app->is_modified ? "● " : "", base);
     gtk_label_set_text(GTK_LABEL(t->tab_label_widget), full);
     g_free(full);
-    g_free(name);
+    g_free(base);
 }
 
-/* ── tab_new ───────────────────────────────────────────────────────────────── */
+/* ── Inline rename helpers ─────────────────────────────────────────────────── */
+
+/* Commit whatever is currently in the rename entry. */
+static void tab_rename_confirm(TabCtx *ctx) {
+    TabData    *t   = ctx->t;
+    AppWidgets *app = ctx->app;
+
+    /* Guard: do nothing if the entry is already hidden (prevents double-fire
+       from focus-leave after Enter key / Escape). */
+    if (!t->tab_entry || !gtk_widget_get_visible(t->tab_entry)) return;
+
+    const gchar *new_name = gtk_editable_get_text(GTK_EDITABLE(t->tab_entry));
+    g_free(t->tab_custom_name);
+    t->tab_custom_name =
+        (new_name && *new_name != '\0') ? g_strdup(new_name) : NULL;
+
+    /* Swap entry → label (hide entry BEFORE grabbing focus to
+       prevent focus-leave from re-entering this function). */
+    gtk_widget_set_visible(t->tab_entry, FALSE);
+    gtk_widget_set_visible(t->tab_label_widget, TRUE);
+
+    tab_update_label(app);
+    gtk_widget_grab_focus(app->text_view);
+    set_status(app, "Tab renamed.");
+}
+
+/* Discard the rename and restore the label. */
+static void tab_rename_cancel(TabCtx *ctx) {
+    TabData    *t   = ctx->t;
+    AppWidgets *app = ctx->app;
+
+    if (!t->tab_entry || !gtk_widget_get_visible(t->tab_entry)) return;
+
+    gtk_widget_set_visible(t->tab_entry, FALSE);
+    gtk_widget_set_visible(t->tab_label_widget, TRUE);
+    gtk_widget_grab_focus(app->text_view);
+}
+
+static void on_tab_entry_activate(GtkEntry *entry, gpointer user_data) {
+    (void)entry;
+    tab_rename_confirm(user_data);
+}
+
+static void on_tab_entry_focus_lost(GtkEventControllerFocus *focus,
+                                     gpointer user_data) {
+    (void)focus;
+    tab_rename_confirm(user_data);
+}
+
+static gboolean on_tab_rename_key_pressed(GtkEventControllerKey *ctrl,
+                                           guint keyval, guint keycode,
+                                           GdkModifierType state,
+                                           gpointer user_data) {
+    (void)ctrl; (void)keycode; (void)state;
+    if (gdk_keyval_to_lower(keyval) == GDK_KEY_Escape) {
+        tab_rename_cancel(user_data);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* Fill and show the rename entry for a specific TabData. */
+static void start_rename_for_tab(AppWidgets *app, TabData *t) {
+    const gchar *current;
+
+    if (t->tab_custom_name) {
+        current = t->tab_custom_name;
+        gtk_editable_set_text(GTK_EDITABLE(t->tab_entry), current);
+    } else {
+        gchar *doc = get_document_name(app);
+        gtk_editable_set_text(GTK_EDITABLE(t->tab_entry), doc);
+        g_free(doc);
+    }
+
+    gtk_editable_select_region(GTK_EDITABLE(t->tab_entry), 0, -1);
+    gtk_widget_set_visible(t->tab_label_widget, FALSE);
+    gtk_widget_set_visible(t->tab_entry, TRUE);
+    gtk_widget_grab_focus(t->tab_entry);
+}
+
+static void on_tab_label_double_click(GtkGestureClick *gesture, gint n_press,
+                                       gdouble x, gdouble y,
+                                       gpointer user_data) {
+    (void)gesture; (void)x; (void)y;
+    if (n_press != 2) return;
+
+    TabCtx     *ctx = user_data;
+    AppWidgets *app = ctx->app;
+    TabData    *t   = ctx->t;
+
+    /* Switch to this tab first if it isn't active. */
+    for (guint i = 0; i < app->tabs->len; i++) {
+        if (g_ptr_array_index(app->tabs, i) == t) {
+            tab_switch(app, (gint)i);
+            break;
+        }
+    }
+
+    start_rename_for_tab(app, t);
+}
+
+/* Public: start rename on the current tab (e.g., from keyboard shortcut). */
+void tab_rename_start(AppWidgets *app) {
+    gint idx = app->current_tab_idx;
+    if (idx < 0 || idx >= (gint)app->tabs->len) return;
+
+    TabData *t = g_ptr_array_index(app->tabs, idx);
+    start_rename_for_tab(app, t);
+}
+
+/* tab_new */
 
 TabData *tab_new(AppWidgets *app) {
     /* Save and disconnect the outgoing tab if one exists. */
@@ -201,6 +320,62 @@ TabData *tab_new(AppWidgets *app) {
     t->highlight_lang      = 0; /* HL_NONE */
     t->is_modified         = FALSE;
 
+    /* ── Per-tab rename context (shared across all rename callbacks) ── */
+    TabCtx *ctx = g_new(TabCtx, 1);
+    ctx->app     = app;
+    ctx->t       = t;
+    t->rename_ctx = ctx;
+
+    /* ── Tab header widgets ── */
+    GtkWidget *tab_box   = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    GtkWidget *tab_lbl   = gtk_label_new("Untitled");
+    GtkWidget *tab_entry = gtk_entry_new();
+    GtkWidget *close_btn = gtk_button_new_from_icon_name("window-close-symbolic");
+
+    /* Rename entry: hidden initially, min-width to be usable */
+    gtk_widget_set_visible(tab_entry, FALSE);
+    gtk_widget_set_size_request(tab_entry, 90, -1);
+    gtk_widget_add_css_class(tab_entry, "tab-rename-entry");
+
+    /* Close button */
+    gtk_widget_add_css_class(close_btn, "flat");
+    gtk_widget_add_css_class(close_btn, "tab-close-btn");
+    gtk_widget_set_tooltip_text(close_btn, "Close tab (Ctrl+W)");
+    g_object_set_data(G_OBJECT(close_btn), "tab-data", t);
+    g_signal_connect(close_btn, "clicked", G_CALLBACK(on_tab_close_clicked), app);
+
+    /* Layout: [label, entry(hidden), close] */
+    gtk_box_append(GTK_BOX(tab_box), tab_lbl);
+    gtk_box_append(GTK_BOX(tab_box), tab_entry);
+    gtk_box_append(GTK_BOX(tab_box), close_btn);
+    gtk_widget_show(tab_box);
+
+    t->tab_box          = tab_box;
+    t->tab_label_widget = tab_lbl;
+    t->tab_entry        = tab_entry;
+
+    /* ── Rename entry signals ── */
+    g_signal_connect(tab_entry, "activate",
+                     G_CALLBACK(on_tab_entry_activate), ctx);
+
+    GtkEventController *entry_key = gtk_event_controller_key_new();
+    g_signal_connect(entry_key, "key-pressed",
+                     G_CALLBACK(on_tab_rename_key_pressed), ctx);
+    gtk_widget_add_controller(tab_entry, entry_key);
+
+    GtkEventController *entry_focus = gtk_event_controller_focus_new();
+    g_signal_connect(entry_focus, "leave",
+                     G_CALLBACK(on_tab_entry_focus_lost), ctx);
+    gtk_widget_add_controller(tab_entry, entry_focus);
+
+    /* ── Double-click gesture on the tab label to start rename ── */
+    GtkGesture *dbl_click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(dbl_click), 1);
+    g_signal_connect(dbl_click, "pressed",
+                     G_CALLBACK(on_tab_label_double_click), ctx);
+    gtk_widget_add_controller(tab_lbl, GTK_EVENT_CONTROLLER(dbl_click));
+    gtk_widget_set_tooltip_text(tab_lbl, "Double-click to rename");
+
     /* ── Register in tabs array and load into app ── */
     app->current_tab_idx = (gint)app->tabs->len;
     g_ptr_array_add(app->tabs, t);
@@ -209,7 +384,7 @@ TabData *tab_new(AppWidgets *app) {
     /* ── Per-buffer init (needs app->buffer set) ── */
     highlight_init(app);
 
-    /* ── Gutter draw func (uses app for dark_mode; safe: only called visible) ── */
+    /* ── Gutter draw func ── */
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(line_number_area),
                                     draw_line_numbers, app, NULL);
 
@@ -219,30 +394,15 @@ TabData *tab_new(AppWidgets *app) {
     g_signal_connect(vadj, "value-changed",
                      G_CALLBACK(on_tab_scroll_changed), line_number_area);
 
-    /* ── Buffer signals ── */
+    /* Buffer signals */
     tab_connect_signals(app);
 
-    /* ── Notebook tab header: label + close button ── */
-    GtkWidget *tab_box  = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-    GtkWidget *tab_lbl  = gtk_label_new("Untitled");
-    GtkWidget *close_btn = gtk_button_new_from_icon_name("window-close-symbolic");
-    gtk_widget_add_css_class(close_btn, "flat");
-    gtk_widget_add_css_class(close_btn, "tab-close-btn");
-    gtk_widget_set_tooltip_text(close_btn, "Close tab (Ctrl+W)");
-    g_object_set_data(G_OBJECT(close_btn), "tab-data", t);
-    g_signal_connect(close_btn, "clicked", G_CALLBACK(on_tab_close_clicked), app);
-    gtk_box_append(GTK_BOX(tab_box), tab_lbl);
-    gtk_box_append(GTK_BOX(tab_box), close_btn);
-    gtk_widget_show(tab_box);
-
-    t->tab_label_widget = tab_lbl;
-
-    /* ── Add page to notebook ── */
+    /* Add page to notebook */
     gtk_notebook_append_page(GTK_NOTEBOOK(app->notebook), editor_area, tab_box);
     gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook),
                                    app->current_tab_idx);
 
-    /* ── Refresh shared UI ── */
+    /* Refresh shared UI */
     update_window_title(app);
     update_stats(app);
     set_load_more_available(app, FALSE);
@@ -251,7 +411,7 @@ TabData *tab_new(AppWidgets *app) {
     return t;
 }
 
-/* ── tab_switch ────────────────────────────────────────────────────────────── */
+/* tab_switch */
 
 void tab_switch(AppWidgets *app, gint idx) {
     if (idx < 0 || idx >= (gint)app->tabs->len) return;
@@ -283,7 +443,7 @@ void tab_switch(AppWidgets *app, gint idx) {
     gtk_widget_queue_draw(app->line_number_area);
 }
 
-/* ── tab_close ─────────────────────────────────────────────────────────────── */
+/* tab_close */
 
 static void tab_free_doc(TabData *t) {
     if (t->highlight_idle_id)   g_source_remove(t->highlight_idle_id);
@@ -297,6 +457,8 @@ static void tab_free_doc(TabData *t) {
     if (t->piece_table)         piece_table_free(t->piece_table);
     if (t->rendered_text_cache) g_string_free(t->rendered_text_cache, TRUE);
     if (t->history)             history_free(t->history);
+    g_free(t->tab_custom_name);
+    g_free(t->rename_ctx);
     g_free(t);
 }
 
@@ -373,9 +535,7 @@ void tabs_cleanup(AppWidgets *app) {
         tab_save(curr, app);
     }
 
-    /* Free each tab's document resources.
-       The CURRENT tab's resource pointers are now in TabData (after tab_save),
-       so freeing via t->* is correct for all tabs. */
+    /* Free each tab's document resources. */
     for (guint i = 0; i < app->tabs->len; i++) {
         tab_free_doc(g_ptr_array_index(app->tabs, i));
     }

@@ -169,19 +169,17 @@ gchar *get_document_name(AppWidgets *app) {
 }
 
 void update_window_title(AppWidgets *app) {
-    gchar *file_name = get_document_name(app);
-    gchar *display_name = NULL;
-    gchar *title = NULL;
+    gchar *file_name    = get_document_name(app);
+    gchar *display_name = app->is_modified
+                          ? g_strdup_printf("%s *", file_name)
+                          : g_strdup(file_name);
+    gchar *title        = g_strdup_printf("%s - Custom Text Editor", display_name);
 
-    if (app->is_modified) {
-        display_name = g_strdup_printf("%s *", file_name);
-    } else {
-        display_name = g_strdup(file_name);
-    }
-
-    title = g_strdup_printf("%s - Custom Text Editor", display_name);
     gtk_window_set_title(app->window, title);
     gtk_label_set_text(app->file_label, display_name);
+
+    /* Keep the active tab's header label in sync. */
+    tab_update_label(app);
 
     g_free(title);
     g_free(display_name);

@@ -8,7 +8,7 @@
 
 #include <pango/pangocairo.h>
 
-/* ---- Stats --------------------------------------------------------------- */
+/* Stats */
 
 void update_stats(AppWidgets *app) {
     GtkTextMark *insert = gtk_text_buffer_get_insert(app->buffer);
@@ -43,7 +43,7 @@ void update_stats(AppWidgets *app) {
     g_free(stats);
 }
 
-/* ---- Line-number gutter -------------------------------------------------- */
+/* Line-number gutter*/
 
 void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
                        int width, int height, gpointer user_data) {
@@ -108,7 +108,7 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
     g_object_unref(layout);
 }
 
-/* ---- Scroll sync (legacy, kept for ABI compat) --------------------------- */
+/*Scroll sync  */
 
 void on_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     (void)adj;
@@ -116,7 +116,7 @@ void on_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     gtk_widget_queue_draw(app->line_number_area);
 }
 
-/* ---- Buffer / cursor callbacks ------------------------------------------- */
+/* Buffer / cursor callbacks */
 
 void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
     (void)buffer;
@@ -139,7 +139,7 @@ void on_cursor_moved(GtkTextBuffer *buffer, GtkTextIter *location,
     update_current_line_highlight(app);
 }
 
-/* ---- Toolbar button callbacks -------------------------------------------- */
+/* Toolbar button callbacks  */
 
 void on_load_more_clicked(GtkButton *button, gpointer user_data) {
     (void)button;
@@ -166,7 +166,7 @@ void on_redo_clicked(GtkButton *button, gpointer user_data) {
     perform_redo(user_data);
 }
 
-/* ---- Find / replace callbacks -------------------------------------------- */
+/* Find / replace callbacks */
 
 void on_find_next_clicked(GtkButton *button, gpointer user_data) {
     (void)button;
@@ -206,7 +206,7 @@ void on_case_insensitive_toggled(GtkToggleButton *btn, gpointer user_data) {
                : "Case-sensitive search on.");
 }
 
-/* ---- Drag and drop ------------------------------------------------------- */
+/*Drag and drop */
 
 gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
                           gdouble x, gdouble y, gpointer user_data) {
@@ -224,7 +224,7 @@ gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
     return TRUE;
 }
 
-/* ---- Go to Line ---------------------------------------------------------- */
+/* Go to Line*/
 
 typedef struct {
     AppWidgets    *app;
@@ -312,7 +312,7 @@ void goto_line_dialog(AppWidgets *app) {
     gtk_window_present(GTK_WINDOW(dialog));
 }
 
-/* ---- Keyboard handler ---------------------------------------------------- */
+/*Keyboard handler */
 
 gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
                          guint keycode, GdkModifierType state,
@@ -365,6 +365,12 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
             return TRUE;
         }
         return FALSE;
+    }
+
+    /* F2 — rename current tab (no modifier needed) */
+    if (keyval == GDK_KEY_F2) {
+        tab_rename_start(app);
+        return TRUE;
     }
 
     if (!ctrl) return FALSE;

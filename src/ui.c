@@ -64,6 +64,12 @@ static void load_editor_css(GdkDisplay *display) {
         "  min-width: 16px;"
         "  min-height: 16px;"
         "  border-radius: 4px;"
+        "}"
+        /* Inline tab rename entry */
+        ".tab-rename-entry {"
+        "  min-width: 80px;"
+        "  padding: 1px 4px;"
+        "  font-size: 0.9em;"
         "}";
 
     gtk_css_provider_load_from_string(provider, css);
