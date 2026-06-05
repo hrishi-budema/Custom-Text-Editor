@@ -574,80 +574,78 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_popover_set_child(GTK_POPOVER(menu_popover), menu_scroller);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu_button), menu_popover);
 
-    /* Quick-access strip (always visible at top, no scrolling needed) */
+    /* Helper macro: two equally-wide buttons side by side */
+#define MENU_ROW2(a, b) do { \
+    GtkWidget *_r = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0); \
+    gtk_widget_set_hexpand(a, TRUE); \
+    gtk_widget_set_hexpand(b, TRUE); \
+    gtk_box_append(GTK_BOX(_r), a); \
+    gtk_box_append(GTK_BOX(_r), b); \
+    gtk_box_append(GTK_BOX(menu_box), _r); \
+} while(0)
+
+    /* ── Quick access row ── */
     GtkWidget *goto_top_btn = make_menu_button("Go to Line…", menu_popover);
-    GtkWidget *quit_top_btn = make_menu_button("Quit",         menu_popover);
-    gtk_box_append(GTK_BOX(menu_box), goto_top_btn);
-    gtk_box_append(GTK_BOX(menu_box), quit_top_btn);
+    GtkWidget *quit_top_btn = make_menu_button("Quit",        menu_popover);
+    MENU_ROW2(goto_top_btn, quit_top_btn);
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
 
-    /* File section */
+    /* ── File ── */
     gtk_box_append(GTK_BOX(menu_box),
                    make_menu_section_label("File", menu_popover));
-
     GtkWidget *open_btn    = make_menu_button("Open",    menu_popover);
     GtkWidget *save_btn    = make_menu_button("Save",    menu_popover);
     GtkWidget *save_as_btn = make_menu_button("Save As", menu_popover);
     GtkWidget *print_btn   = make_menu_button("Print…",  menu_popover);
-    gtk_box_append(GTK_BOX(menu_box), open_btn);
-    gtk_box_append(GTK_BOX(menu_box), save_btn);
-    gtk_box_append(GTK_BOX(menu_box), save_as_btn);
-    gtk_box_append(GTK_BOX(menu_box), print_btn);
-
-    /* View section */
+    MENU_ROW2(open_btn, save_btn);
+    MENU_ROW2(save_as_btn, print_btn);
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+
+    /* ── View ── */
     gtk_box_append(GTK_BOX(menu_box),
                    make_menu_section_label("View", menu_popover));
-
-    GtkWidget *word_wrap_check     = gtk_check_button_new_with_label("Word Wrap");
-    GtkWidget *highlight_check     = gtk_check_button_new_with_label("Highlight Current Line");
-    GtkWidget *syntax_check        = gtk_check_button_new_with_label("Syntax Highlighting");
-    GtkWidget *dark_mode_check     = gtk_check_button_new_with_label("Dark Mode");
-    gtk_box_append(GTK_BOX(menu_box), word_wrap_check);
-    gtk_box_append(GTK_BOX(menu_box), highlight_check);
-    gtk_box_append(GTK_BOX(menu_box), syntax_check);
-    gtk_box_append(GTK_BOX(menu_box), dark_mode_check);
-
-    /* Font / Zoom section */
+    GtkWidget *word_wrap_check  = gtk_check_button_new_with_label("Word Wrap");
+    GtkWidget *dark_mode_check  = gtk_check_button_new_with_label("Dark Mode");
+    GtkWidget *highlight_check  = gtk_check_button_new_with_label("Highlight Line");
+    GtkWidget *syntax_check     = gtk_check_button_new_with_label("Syntax Colors");
+    MENU_ROW2(word_wrap_check, dark_mode_check);
+    MENU_ROW2(highlight_check, syntax_check);
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+
+    /* ── Font & Zoom ── */
     gtk_box_append(GTK_BOX(menu_box),
                    make_menu_section_label("Font & Zoom", menu_popover));
-
-    GtkWidget *font_btn     = make_menu_button("Font…",    menu_popover);
-    GtkWidget *zoom_in_btn  = make_menu_button("Zoom In  (Ctrl+=)", menu_popover);
-    GtkWidget *zoom_out_btn = make_menu_button("Zoom Out (Ctrl+-)", menu_popover);
-    gtk_box_append(GTK_BOX(menu_box), font_btn);
-    gtk_box_append(GTK_BOX(menu_box), zoom_in_btn);
-    gtk_box_append(GTK_BOX(menu_box), zoom_out_btn);
-
-    /* Editing section */
+    GtkWidget *font_btn     = make_menu_button("Font…",   menu_popover);
+    GtkWidget *zoom_in_btn  = make_menu_button("Zoom In", menu_popover);
+    GtkWidget *zoom_out_btn = make_menu_button("Zoom Out",menu_popover);
+    MENU_ROW2(font_btn, zoom_in_btn);
+    /* zoom out gets its own row so it stretches full width on one side */
+    GtkWidget *zoom_out_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_hexpand(zoom_out_btn, TRUE);
+    gtk_box_append(GTK_BOX(zoom_out_row), zoom_out_btn);
+    gtk_box_append(GTK_BOX(menu_box), zoom_out_row);
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+
+    /* ── Editing ── */
     gtk_box_append(GTK_BOX(menu_box),
                    make_menu_section_label("Editing", menu_popover));
-
     GtkWidget *autocorrect_check = gtk_check_button_new_with_label("Autocorrect");
     GtkWidget *read_only_check   = gtk_check_button_new_with_label("Read Only");
-    gtk_box_append(GTK_BOX(menu_box), autocorrect_check);
-    gtk_box_append(GTK_BOX(menu_box), read_only_check);
-
-    /* Recent Files section */
+    MENU_ROW2(autocorrect_check, read_only_check);
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+
+    /* ── Recent Files ── */
     gtk_box_append(GTK_BOX(menu_box),
                    make_menu_section_label("Recent Files", menu_popover));
-
     GtkWidget *recent_files_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_box_append(GTK_BOX(menu_box), recent_files_box);
 
-    /* Quit */
-    gtk_box_append(GTK_BOX(menu_box),
-                   gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
-    GtkWidget *quit_btn = make_menu_button("Quit", menu_popover);
-    gtk_box_append(GTK_BOX(menu_box), quit_btn);
+#undef MENU_ROW2
 
     gtk_header_bar_pack_start(GTK_HEADER_BAR(title_bar), new_button);
     gtk_header_bar_pack_start(GTK_HEADER_BAR(title_bar), undo_button);
@@ -819,7 +817,6 @@ void activate(GtkApplication *application, gpointer user_data) {
     g_signal_connect(zoom_out_btn,     "clicked", G_CALLBACK(on_menu_zoom_out_clicked),app);
     g_signal_connect(goto_top_btn,     "clicked", G_CALLBACK(on_menu_goto_clicked),    app);
     g_signal_connect(quit_top_btn,     "clicked", G_CALLBACK(on_menu_quit_clicked),    app);
-    g_signal_connect(quit_btn,         "clicked", G_CALLBACK(on_menu_quit_clicked),    app);
 
     g_signal_connect(prev_button,        "clicked",  G_CALLBACK(on_find_prev_clicked),    app);
     g_signal_connect(next_button,        "clicked",  G_CALLBACK(on_find_next_clicked),    app);
