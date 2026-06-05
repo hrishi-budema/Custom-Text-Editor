@@ -559,19 +559,11 @@ void activate(GtkApplication *application, gpointer user_data) {
     GtkWidget *menu_popover = gtk_popover_new();
     gtk_popover_set_has_arrow(GTK_POPOVER(menu_popover), FALSE);
 
-    GtkWidget *menu_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkWidget *menu_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     gtk_widget_add_css_class(menu_box, "editor-menu");
-    gtk_widget_set_size_request(menu_box, 240, -1);
+    gtk_widget_set_size_request(menu_box, 260, -1);
 
-    /* Wrap in a scrolled window so the menu never exceeds the screen height */
-    GtkWidget *menu_scroller = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(menu_scroller),
-                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_max_content_height(
-        GTK_SCROLLED_WINDOW(menu_scroller), 500);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(menu_scroller), menu_box);
-
-    gtk_popover_set_child(GTK_POPOVER(menu_popover), menu_scroller);
+    gtk_popover_set_child(GTK_POPOVER(menu_popover), menu_box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu_button), menu_popover);
 
     /* Helper macro: two equally-wide buttons side by side */
