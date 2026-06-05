@@ -5,6 +5,7 @@
 #include "history.h"
 #include "piece_table.h"
 #include "system_info.h"
+#include "tabs.h"
 
 #include <string.h>
 
@@ -118,27 +119,17 @@ static gboolean ensure_full_file_loaded(AppWidgets *app) {
 void free_app_widgets(gpointer data) {
     AppWidgets *app = data;
 
-    if (app->lazy_stream != NULL) {
-        g_object_unref(app->lazy_stream);
+    /* Cancel any live async operations before syncing state. */
+    if (app->highlight_idle_id) {
+        g_source_remove(app->highlight_idle_id);
+        app->highlight_idle_id = 0;
     }
-
-    if (app->current_file != NULL) {
-        g_object_unref(app->current_file);
-    }
-
-    if (app->piece_table != NULL) {
-        piece_table_free(app->piece_table);
-    }
-
-    if (app->rendered_text_cache != NULL) {
-        g_string_free(app->rendered_text_cache, TRUE);
-    }
-
-    if (app->history != NULL) {
-        history_free(app->history);
-    }
-
     autocorrect_cancel_pending(app);
+
+    /* Save current tab's live state and free all tab document resources. */
+    tabs_cleanup(app);
+
+    /* tabs_cleanup nulls the convenience pointers, so nothing below double-frees. */
     features_free(app);
 
     g_free(app);

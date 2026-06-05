@@ -7,7 +7,7 @@
 void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
                        int width, int height, gpointer user_data);
 
-/* Scroll sync */
+/* Scroll sync (legacy, kept for compatibility) */
 void on_scroll_changed(GtkAdjustment *adj, gpointer user_data);
 
 /* Buffer / cursor */
@@ -18,6 +18,7 @@ void on_cursor_moved(GtkTextBuffer *buffer, GtkTextIter *location,
 /* Toolbar */
 void on_load_more_clicked(GtkButton *button, gpointer user_data);
 void on_new_clicked(GtkButton *button, gpointer user_data);
+void on_new_tab_clicked(GtkButton *button, gpointer user_data);
 void on_undo_clicked(GtkButton *button, gpointer user_data);
 void on_redo_clicked(GtkButton *button, gpointer user_data);
 
@@ -28,6 +29,11 @@ void on_replace_clicked(GtkButton *button, gpointer user_data);
 void on_replace_all_clicked(GtkButton *button, gpointer user_data);
 void on_find_entry_activate(GtkEntry *entry, gpointer user_data);
 void on_replace_entry_activate(GtkEntry *entry, gpointer user_data);
+void on_case_insensitive_toggled(GtkToggleButton *btn, gpointer user_data);
+
+/* Drag and drop */
+gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
+                          gdouble x, gdouble y, gpointer user_data);
 
 /* Keyboard / window */
 gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,

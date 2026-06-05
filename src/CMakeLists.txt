@@ -15,6 +15,7 @@ add_executable(custom_text_editor
     piece_table.c
     search.c
     system_info.c
+    tabs.c
     ui.c
     ui_callbacks.c
     ui_menu.c

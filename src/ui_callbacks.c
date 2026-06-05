@@ -4,6 +4,7 @@
 #include "highlight.h"
 #include "history.h"
 #include "search.h"
+#include "tabs.h"
 
 #include <pango/pangocairo.h>
 
@@ -107,7 +108,7 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
     g_object_unref(layout);
 }
 
-/* ---- Scroll sync --------------------------------------------------------- */
+/* ---- Scroll sync (legacy, kept for ABI compat) --------------------------- */
 
 void on_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     (void)adj;
@@ -150,6 +151,11 @@ void on_new_clicked(GtkButton *button, gpointer user_data) {
     run_or_defer_action(user_data, PENDING_ACTION_NEW);
 }
 
+void on_new_tab_clicked(GtkButton *button, gpointer user_data) {
+    (void)button;
+    tab_new(user_data);
+}
+
 void on_undo_clicked(GtkButton *button, gpointer user_data) {
     (void)button;
     perform_undo(user_data);
@@ -190,6 +196,32 @@ void on_find_entry_activate(GtkEntry *entry, gpointer user_data) {
 void on_replace_entry_activate(GtkEntry *entry, gpointer user_data) {
     (void)entry;
     search_replace_current(user_data);
+}
+
+void on_case_insensitive_toggled(GtkToggleButton *btn, gpointer user_data) {
+    AppWidgets *app = user_data;
+    app->search_case_insensitive = gtk_toggle_button_get_active(btn);
+    set_status(app, app->search_case_insensitive
+               ? "Case-insensitive search on."
+               : "Case-sensitive search on.");
+}
+
+/* ---- Drag and drop ------------------------------------------------------- */
+
+gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
+                          gdouble x, gdouble y, gpointer user_data) {
+    (void)target;
+    (void)x;
+    (void)y;
+    AppWidgets *app = user_data;
+
+    if (!G_VALUE_HOLDS(value, G_TYPE_FILE)) return FALSE;
+
+    GFile *file = g_value_get_object(value);
+    if (app->pending_recent_file) g_object_unref(app->pending_recent_file);
+    app->pending_recent_file = g_object_ref(file);
+    run_or_defer_action(app, PENDING_ACTION_OPEN_RECENT);
+    return TRUE;
 }
 
 /* ---- Go to Line ---------------------------------------------------------- */
@@ -301,6 +333,40 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         return FALSE;
     }
 
+    /* ── Auto-indent: Enter key ── */
+    if (!ctrl && !shift &&
+        (lower == GDK_KEY_Return || lower == GDK_KEY_KP_Enter)) {
+        if (!app->read_only && gtk_widget_has_focus(app->text_view)) {
+            GtkTextMark *insert = gtk_text_buffer_get_insert(app->buffer);
+            GtkTextIter cursor;
+            gtk_text_buffer_get_iter_at_mark(app->buffer, &cursor, insert);
+
+            /* Start of the current line */
+            GtkTextIter line_start = cursor;
+            gtk_text_iter_set_line_offset(&line_start, 0);
+
+            /* Walk forward to the first non-whitespace character */
+            GtkTextIter ws_end = line_start;
+            while (!gtk_text_iter_equal(&ws_end, &cursor)) {
+                gunichar ch = gtk_text_iter_get_char(&ws_end);
+                if (ch != ' ' && ch != '\t') break;
+                if (!gtk_text_iter_forward_char(&ws_end)) break;
+            }
+
+            gchar *indent = gtk_text_buffer_get_text(
+                app->buffer, &line_start, &ws_end, FALSE);
+
+            gtk_text_buffer_begin_user_action(app->buffer);
+            gtk_text_buffer_insert_at_cursor(app->buffer, "\n", -1);
+            if (indent[0] != '\0')
+                gtk_text_buffer_insert_at_cursor(app->buffer, indent, -1);
+            gtk_text_buffer_end_user_action(app->buffer);
+            g_free(indent);
+            return TRUE;
+        }
+        return FALSE;
+    }
+
     if (!ctrl) return FALSE;
 
     switch (lower) {
@@ -310,6 +376,10 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         run_or_defer_action(app, PENDING_ACTION_OPEN);  return TRUE;
     case GDK_KEY_q:
         run_or_defer_action(app, PENDING_ACTION_QUIT);  return TRUE;
+    case GDK_KEY_t:
+        tab_new(app);                                    return TRUE;
+    case GDK_KEY_w:
+        tab_close(app, app->current_tab_idx);            return TRUE;
     case GDK_KEY_s:
         if (shift)
             show_save_dialog(app, "Save File As");

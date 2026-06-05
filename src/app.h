@@ -23,60 +23,61 @@ typedef enum {
 } PendingAction;
 
 typedef struct {
-    GtkWindow *window;
-    GtkTextBuffer *buffer;
-    GtkWidget *text_view;
-    GtkLabel *status_label;
-    GtkLabel *stats_label;
-    GtkLabel *file_label;
-    GtkWidget *load_more_button;
-    GtkWidget *line_number_area;
-    PieceTable *piece_table;
-    GString *rendered_text_cache;
-    GFile *current_file;
-    GDataInputStream *lazy_stream;
-    gboolean is_modified;
-    gboolean ignore_buffer_changes;
-    gboolean allow_window_close;
-    gsize loaded_line_count;
-    gboolean has_file_size;
-    goffset current_file_size_bytes;
-    gboolean has_total_ram;
-    guint64 total_ram_bytes;
-    gboolean has_available_ram;
-    guint64 available_ram_bytes;
-    PendingAction pending_action;
+    /* ── Window-level (shared across all tabs) ── */
+    GtkWindow     *window;
+    GtkLabel      *file_label;
+    GtkLabel      *status_label;
+    GtkLabel      *stats_label;
+    GtkWidget     *load_more_button;
+    GtkWidget     *find_bar;
+    GtkEntry      *find_entry;
+    GtkEntry      *replace_entry;
+    GtkWidget     *notebook;
+    GPtrArray     *tabs;           /* GPtrArray of TabData* */
+    gint           current_tab_idx;
 
-    UndoHistory *history;
-    gboolean ignore_history;
-
-    GtkWidget *find_bar;
-    GtkEntry *find_entry;
-    GtkEntry *replace_entry;
-    GtkTextTag *search_tag;
-
-    gboolean autocorrect_enabled;
-    guint autocorrect_idle_id;
-    gpointer autocorrect_pending;
-
-    GFile *pending_recent_file;
-
-    gboolean dark_mode;
-    gint font_size;
-    gchar *font_family;
+    /* ── Global settings ── */
+    gboolean       autocorrect_enabled;
+    gboolean       dark_mode;
+    gint           font_size;
+    gchar         *font_family;
     GtkCssProvider *font_provider;
+    gboolean       word_wrap;
+    gboolean       highlight_line;
+    gboolean       read_only;
+    gboolean       search_case_insensitive;
+    GPtrArray     *recent_files;
+    GtkWidget     *recent_files_box;
 
-    gboolean word_wrap;
-    gboolean highlight_line;
-    GtkTextTag *current_line_tag;
-    gboolean read_only;
-
-    GPtrArray *recent_files;
-    GtkWidget *recent_files_box;
-
-    gboolean syntax_highlight;
-    gint     highlight_lang;
-    guint    highlight_idle_id;
+    /* ── Per-tab convenience mirrors (point at the active tab's data) ── */
+    GtkTextBuffer    *buffer;
+    GtkWidget        *text_view;
+    GtkWidget        *line_number_area;
+    PieceTable       *piece_table;
+    GString          *rendered_text_cache;
+    GFile            *current_file;
+    GDataInputStream *lazy_stream;
+    gboolean          is_modified;
+    gboolean          ignore_buffer_changes;
+    gboolean          allow_window_close;
+    gsize             loaded_line_count;
+    gboolean          has_file_size;
+    goffset           current_file_size_bytes;
+    gboolean          has_total_ram;
+    guint64           total_ram_bytes;
+    gboolean          has_available_ram;
+    guint64           available_ram_bytes;
+    PendingAction     pending_action;
+    GFile            *pending_recent_file;
+    UndoHistory      *history;
+    gboolean          ignore_history;
+    GtkTextTag       *search_tag;
+    GtkTextTag       *current_line_tag;
+    gboolean          syntax_highlight;
+    gint              highlight_lang;
+    guint             highlight_idle_id;
+    guint             autocorrect_idle_id;
+    gpointer          autocorrect_pending;
 } AppWidgets;
 
 void free_app_widgets(gpointer data);

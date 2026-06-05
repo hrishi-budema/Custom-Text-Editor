@@ -1,0 +1,96 @@
+#ifndef TABS_H
+#define TABS_H
+
+#include "app.h"
+
+/*
+ * Per-tab state. One instance exists for every open editor tab.
+ * When a tab is active, its fields are mirrored into AppWidgets'
+ * convenience pointers (app->buffer, app->text_view, …).
+ * When a tab is inactive, this struct is the canonical source of truth.
+ */
+typedef struct {
+    /* Editor widgets owned by this tab */
+    GtkWidget        *editor_area;       /* hbox: gutter + scrolled text view */
+    GtkWidget        *text_view;
+    GtkWidget        *line_number_area;
+    GtkWidget        *tab_label_widget;  /* GtkLabel shown in the notebook tab */
+
+    /* Buffer & text tags */
+    GtkTextBuffer    *buffer;
+    GtkTextTag       *search_tag;
+    GtkTextTag       *current_line_tag;
+
+    /* Document model */
+    PieceTable       *piece_table;
+    GString          *rendered_text_cache;
+    UndoHistory      *history;
+
+    /* File state */
+    GFile            *current_file;
+    GDataInputStream *lazy_stream;
+    gboolean          is_modified;
+    gboolean          ignore_buffer_changes;
+    gboolean          ignore_history;
+    gboolean          allow_window_close;
+    gsize             loaded_line_count;
+    gboolean          has_file_size;
+    goffset           current_file_size_bytes;
+    gboolean          has_total_ram;
+    guint64           total_ram_bytes;
+    gboolean          has_available_ram;
+    guint64           available_ram_bytes;
+
+    /* Pending actions */
+    PendingAction     pending_action;
+    GFile            *pending_recent_file;
+
+    /* Syntax highlighting */
+    gboolean          syntax_highlight;
+    gint              highlight_lang;
+    guint             highlight_idle_id;
+
+    /* Autocorrect */
+    guint             autocorrect_idle_id;
+    gpointer          autocorrect_pending;
+} TabData;
+
+/*
+ * Create a new blank editor tab, append it to app->notebook, make it
+ * active, and update all app->* convenience fields.
+ * Must be called AFTER features_init().
+ */
+TabData *tab_new(AppWidgets *app);
+
+/*
+ * Switch the active notebook page, saving the outgoing tab first.
+ * No-op if idx is already the current tab.
+ */
+void tab_switch(AppWidgets *app, gint idx);
+
+/*
+ * Close the tab at idx, freeing its document resources.
+ * If it was the last tab, a fresh blank tab is created automatically.
+ */
+void tab_close(AppWidgets *app, gint idx);
+
+/*
+ * Refresh the notebook tab-header label from app->current_file
+ * and app->is_modified for the currently active tab.
+ */
+void tab_update_label(AppWidgets *app);
+
+/*
+ * Save the current tab's live app->* state into its TabData, then
+ * free every tab's document resources. Call from free_app_widgets().
+ */
+void tabs_cleanup(AppWidgets *app);
+
+/*
+ * GtkNotebook "switch-page" signal handler.
+ * Calls tab_switch(app, page_num) to swap all app->* convenience fields.
+ */
+void on_notebook_switch_page(GtkNotebook *nb, GtkWidget *page,
+                              guint page_num, gpointer user_data);
+
+#endif
