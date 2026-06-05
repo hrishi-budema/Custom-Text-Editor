@@ -8,6 +8,7 @@
 #endif
 
 typedef struct _PieceTable PieceTable;
+typedef struct _UndoHistory UndoHistory;
 
 enum {
     LAZY_LOAD_LINES_PER_CHUNK = 200
@@ -41,6 +42,14 @@ typedef struct {
     gboolean has_available_ram;
     guint64 available_ram_bytes;
     PendingAction pending_action;
+
+    UndoHistory *history;
+    gboolean ignore_history;
+
+    GtkWidget *find_bar;
+    GtkEntry *find_entry;
+    GtkEntry *replace_entry;
+    GtkTextTag *search_tag;
 } AppWidgets;
 
 void free_app_widgets(gpointer data);
@@ -58,6 +67,9 @@ gboolean save_buffer_to_file(AppWidgets *app, GFile *file);
 gboolean load_next_chunk(AppWidgets *app, gboolean update_status);
 void load_file_into_buffer(AppWidgets *app, GFile *file);
 void sync_piece_table_with_buffer(AppWidgets *app);
+
+void perform_undo(AppWidgets *app);
+void perform_redo(AppWidgets *app);
 
 void continue_pending_action(AppWidgets *app);
 void show_open_dialog(AppWidgets *app);

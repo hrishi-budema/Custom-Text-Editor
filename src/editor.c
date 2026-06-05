@@ -1,4 +1,5 @@
 #include "app.h"
+#include "history.h"
 #include "piece_table.h"
 #include "system_info.h"
 
@@ -130,6 +131,10 @@ void free_app_widgets(gpointer data) {
         g_string_free(app->rendered_text_cache, TRUE);
     }
 
+    if (app->history != NULL) {
+        history_free(app->history);
+    }
+
     g_free(app);
 }
 
@@ -214,6 +219,7 @@ void create_new_document(AppWidgets *app) {
     clear_lazy_loader(app);
     clear_system_info(app);
     piece_table_clear(app->piece_table);
+    history_clear(app->history);
     app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
     set_current_file(app, NULL);
@@ -245,6 +251,7 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
     clear_lazy_loader(app);
     update_system_info_for_file(app, file);
     piece_table_clear(app->piece_table);
+    history_clear(app->history);
     app->lazy_stream = lazy_stream;
     app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
@@ -404,6 +411,13 @@ void sync_piece_table_with_buffer(AppWidgets *app) {
     old_delete_length = (gsize)(old_end - old_prefix_end);
     new_insert_length = (gsize)(new_end - new_prefix_end);
 
+    if (!app->ignore_history && (old_delete_length > 0 || new_insert_length > 0)) {
+        history_push(app->history,
+                     prefix_bytes,
+                     old_prefix_end, old_delete_length,
+                     new_prefix_end, new_insert_length);
+    }
+
     if (old_delete_length > 0) {
         piece_table_delete(app->piece_table, prefix_bytes, old_delete_length);
     }
@@ -414,4 +428,92 @@ void sync_piece_table_with_buffer(AppWidgets *app) {
 
     set_rendered_text_cache(app, new_text, strlen(new_text));
     g_free(new_text);
+}
+
+static void apply_edit_to_buffer(AppWidgets *app, gsize offset,
+                                 const gchar *insert_text, gsize insert_length,
+                                 gsize delete_length) {
+    gchar *rebuilt = NULL;
+    gsize rebuilt_len = 0;
+    GtkTextIter cursor_iter;
+    glong cursor_char = 0;
+
+    if (delete_length > 0) {
+        piece_table_delete(app->piece_table, offset, delete_length);
+    }
+
+    if (insert_length > 0) {
+        piece_table_insert(app->piece_table, offset, insert_text, insert_length);
+    }
+
+    rebuilt = piece_table_build_text(app->piece_table);
+    rebuilt_len = strlen(rebuilt);
+
+    app->ignore_buffer_changes = TRUE;
+    gtk_text_buffer_set_text(app->buffer, rebuilt, (gint)rebuilt_len);
+    app->ignore_buffer_changes = FALSE;
+
+    cursor_char = (glong)g_utf8_pointer_to_offset(rebuilt,
+        rebuilt + MIN(offset + insert_length, rebuilt_len));
+    gtk_text_buffer_get_iter_at_offset(app->buffer, &cursor_iter, (gint)cursor_char);
+    gtk_text_buffer_place_cursor(app->buffer, &cursor_iter);
+
+    set_rendered_text_cache(app, rebuilt, rebuilt_len);
+    g_free(rebuilt);
+}
+
+void perform_undo(AppWidgets *app) {
+    EditRecord *record = NULL;
+
+    if (!history_can_undo(app->history)) {
+        set_status(app, "Nothing to undo.");
+        return;
+    }
+
+    record = history_pop_undo(app->history);
+
+    if (record == NULL) {
+        return;
+    }
+
+    app->ignore_history = TRUE;
+
+    apply_edit_to_buffer(app,
+                         record->offset,
+                         record->deleted_text, record->deleted_length,
+                         record->inserted_length);
+
+    app->ignore_history = FALSE;
+
+    set_modified(app, TRUE);
+    set_status(app, "Undone.");
+    edit_record_free(record);
+}
+
+void perform_redo(AppWidgets *app) {
+    EditRecord *record = NULL;
+
+    if (!history_can_redo(app->history)) {
+        set_status(app, "Nothing to redo.");
+        return;
+    }
+
+    record = history_pop_redo(app->history);
+
+    if (record == NULL) {
+        return;
+    }
+
+    app->ignore_history = TRUE;
+
+    apply_edit_to_buffer(app,
+                         record->offset,
+                         record->inserted_text, record->inserted_length,
+                         record->deleted_length);
+
+    app->ignore_history = FALSE;
+
+    set_modified(app, TRUE);
+    set_status(app, "Redone.");
+    edit_record_free(record);
 }
