@@ -16,6 +16,8 @@ add_executable(custom_text_editor
     search.c
     system_info.c
     ui.c
+    ui_callbacks.c
+    ui_menu.c
 )
 
 set_target_properties(custom_text_editor PROPERTIES
