@@ -8,6 +8,8 @@ add_executable(custom_text_editor
     autocorrect.c
     dialogs.c
     editor.c
+    features.c
+    highlight.c
     history.c
     main.c
     piece_table.c

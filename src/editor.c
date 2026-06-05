@@ -1,5 +1,7 @@
 #include "app.h"
 #include "autocorrect.h"
+#include "features.h"
+#include "highlight.h"
 #include "history.h"
 #include "piece_table.h"
 #include "system_info.h"
@@ -137,6 +139,7 @@ void free_app_widgets(gpointer data) {
     }
 
     autocorrect_cancel_pending(app);
+    features_free(app);
 
     g_free(app);
 }
@@ -226,6 +229,8 @@ void create_new_document(AppWidgets *app) {
     app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
     set_current_file(app, NULL);
+    app->highlight_lang = 0;
+    highlight_clear(app);
     set_status(app, "New file.");
 }
 
@@ -260,6 +265,15 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
     replace_buffer_contents(app, "", 0);
     set_current_file(app, file);
     load_next_chunk(app, TRUE);
+
+    gchar *fpath = g_file_get_path(file);
+    if (fpath != NULL) {
+        add_recent_file(app, fpath);
+        g_free(fpath);
+    }
+
+    highlight_detect_language(app);
+    highlight_schedule(app);
 }
 
 gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {

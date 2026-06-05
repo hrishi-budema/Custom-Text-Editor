@@ -18,6 +18,7 @@ typedef enum {
     PENDING_ACTION_NONE,
     PENDING_ACTION_NEW,
     PENDING_ACTION_OPEN,
+    PENDING_ACTION_OPEN_RECENT,
     PENDING_ACTION_QUIT
 } PendingAction;
 
@@ -57,6 +58,25 @@ typedef struct {
     gboolean autocorrect_enabled;
     guint autocorrect_idle_id;
     gpointer autocorrect_pending;
+
+    GFile *pending_recent_file;
+
+    gboolean dark_mode;
+    gint font_size;
+    gchar *font_family;
+    GtkCssProvider *font_provider;
+
+    gboolean word_wrap;
+    gboolean highlight_line;
+    GtkTextTag *current_line_tag;
+    gboolean read_only;
+
+    GPtrArray *recent_files;
+    GtkWidget *recent_files_box;
+
+    gboolean syntax_highlight;
+    gint     highlight_lang;
+    guint    highlight_idle_id;
 } AppWidgets;
 
 void free_app_widgets(gpointer data);

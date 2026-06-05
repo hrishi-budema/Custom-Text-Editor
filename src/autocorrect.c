@@ -1,4 +1,6 @@
 #include "autocorrect.h"
+#include "features.h"
+#include "highlight.h"
 #include "history.h"
 
 #include <string.h>
@@ -354,6 +356,8 @@ static gboolean apply_correction(gpointer user_data) {
     sync_piece_table_with_buffer(app);
     set_modified(app, TRUE);
     update_stats(app);
+    update_current_line_highlight(app);
+    highlight_schedule(app);
     gtk_widget_queue_draw(app->line_number_area);
 
     g_free(pc->replacement);

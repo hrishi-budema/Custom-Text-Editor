@@ -46,17 +46,55 @@ This project focuses on a single GTK4 interface for editing plain text files.
 - Toggle on/off from the hamburger menu (☰ → Autocorrect)
 - Corrections are undoable with Ctrl+Z
 
+### View & Appearance
+- **Dark mode** — toggle from ☰ → Dark Mode; switches the GTK theme and recolours the text view
+- **Font picker** — ☰ → Font… opens the system font dialog; family and size are applied instantly
+- **Zoom** — Ctrl+= / Ctrl+- (or ☰ → Zoom In/Out) to resize text from 6 pt to 72 pt
+- **Word wrap** — ☰ → Word Wrap toggles between wrapping at word boundaries and horizontal scroll
+- **Highlight current line** — ☰ → Highlight Current Line draws a subtle background behind the cursor row; colour adapts to dark/light theme
+
+### Read-only Mode
+- ☰ → Read Only makes the buffer non-editable without closing the file
+- Cursor is hidden while read-only is active; toggling off restores full editing
+
+### Recent Files
+- The last 10 opened files are stored in `~/.cache/custom-text-editor/recent.txt`
+- Reopening a file from ☰ → Recent Files respects unsaved-change protection the same as a normal Open
+
+### Print
+- Ctrl+P (or ☰ → Print…) opens the system print dialog
+- Text is paginated with Monospace 10 pt; page count adjusts automatically to paper size
+
+### Syntax Highlighting
+
+- **Languages**: C/C++, Python, JavaScript/TypeScript, Shell
+- Auto-detected from file extension on open (`.c`, `.h`, `.cpp`, `.py`, `.js`, `.ts`, `.sh`, …)
+- Toggle on/off from ☰ → Syntax Highlighting (on by default)
+- Color scheme adapts automatically to dark/light mode
+- Highlights: keywords, types, strings, comments, numbers, preprocessor directives (`#include`, `#define`), decorators (`@`)
+- 150 ms debounce — re-highlights 150 ms after the last keystroke to stay responsive while typing
+- No external libraries — written as a pure C state-machine tokenizer in `highlight.c`
+
+| Language | What's highlighted |
+|---|---|
+| C / C++ | Keywords, primitive + GLib types, strings, char literals, block + line comments, preprocessor, hex/float literals |
+| Python | Keywords, single/double/triple-quoted strings, comments, decorators, numbers |
+| JavaScript / TypeScript | Keywords, `"` `'` and template literal strings, block + line comments, numeric literals |
+| Shell | Keywords, single + double quoted strings, comments, numbers |
+
 ### Source Layout
 | File | Responsibility |
 |---|---|
 | `main.c` | Entry point, GTK application setup |
 | `ui.c` | Window construction, widget wiring, signal connections |
 | `editor.c` | Buffer↔piece-table sync, file I/O, undo/redo dispatch |
+| `features.c/h` | Dark mode, font/zoom, word wrap, highlight, recent files, print |
+| `highlight.c/h` | Syntax highlighting — language detection, tokenizers, tag management |
 | `piece_table.c/h` | Core piece table data structure |
 | `history.c/h` | Undo/redo stacks (GQueue, 500-entry cap) |
 | `search.c/h` | Find/replace logic and GtkSearchBar integration |
 | `autocorrect.c/h` | Typo lookup table and idle-scheduled word replacement |
-| `dialogs.c` | Open/Save file chooser dialogs |
+| `dialogs.c` | Open/Save dialogs, unsaved-change protection, pending-action dispatch |
 | `system_info.c/h` | File size and RAM reporting |
 
 ## Keyboard Shortcuts
@@ -67,6 +105,7 @@ This project focuses on a single GTK4 interface for editing plain text files.
 | Ctrl+O | Open file |
 | Ctrl+S | Save |
 | Ctrl+Shift+S | Save As |
+| Ctrl+P | Print |
 | Ctrl+Q | Quit |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z / Ctrl+Y | Redo |
@@ -75,6 +114,8 @@ This project focuses on a single GTK4 interface for editing plain text files.
 | Ctrl+Shift+G | Previous match |
 | Escape | Close Find bar |
 | Ctrl+L | Go to line |
+| Ctrl+= | Zoom in |
+| Ctrl+- | Zoom out |
 
 ## Build
 
