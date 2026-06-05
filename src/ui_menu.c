@@ -32,10 +32,6 @@ static void on_menu_save_as_clicked(GtkButton *button, gpointer user_data) {
     show_save_dialog(user_data, "Save File As");
 }
 
-static void on_menu_print_clicked(GtkButton *button, gpointer user_data) {
-    popdown_menu_popover(button);
-    print_document(user_data);
-}
 
 static void on_menu_quit_clicked(GtkButton *button, gpointer user_data) {
     popdown_menu_popover(button);
@@ -164,9 +160,11 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     GtkWidget *open_btn    = make_item_button("Open",    menu_popover);
     GtkWidget *save_btn    = make_item_button("Save",    menu_popover);
     GtkWidget *save_as_btn = make_item_button("Save As", menu_popover);
-    GtkWidget *print_btn   = make_item_button("Print…",  menu_popover);
-    append_row2(menu_box, open_btn,    save_btn);
-    append_row2(menu_box, save_as_btn, print_btn);
+    append_row2(menu_box, open_btn, save_btn);
+    GtkWidget *save_as_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_hexpand(save_as_btn, TRUE);
+    gtk_box_append(GTK_BOX(save_as_row), save_as_btn);
+    gtk_box_append(GTK_BOX(menu_box), save_as_row);
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
 
@@ -226,7 +224,6 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     g_signal_connect(open_btn,         "clicked", G_CALLBACK(on_menu_open_clicked),      app);
     g_signal_connect(save_btn,         "clicked", G_CALLBACK(on_menu_save_clicked),      app);
     g_signal_connect(save_as_btn,      "clicked", G_CALLBACK(on_menu_save_as_clicked),   app);
-    g_signal_connect(print_btn,        "clicked", G_CALLBACK(on_menu_print_clicked),     app);
     g_signal_connect(font_btn,         "clicked", G_CALLBACK(on_menu_font_clicked),      app);
     g_signal_connect(zoom_in_btn,      "clicked", G_CALLBACK(on_menu_zoom_in_clicked),   app);
     g_signal_connect(zoom_out_btn,     "clicked", G_CALLBACK(on_menu_zoom_out_clicked),  app);

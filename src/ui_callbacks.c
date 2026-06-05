@@ -321,8 +321,7 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         return TRUE;
     case GDK_KEY_l:
         goto_line_dialog(app);   return TRUE;
-    case GDK_KEY_p:
-        print_document(app);     return TRUE;
+
     case GDK_KEY_equal:
     case GDK_KEY_plus:
         apply_zoom(app, +1);     return TRUE;
