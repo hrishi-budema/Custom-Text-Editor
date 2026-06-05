@@ -209,6 +209,15 @@ static void popdown_menu_button_popover(GtkButton *button) {
         gtk_popover_popdown(GTK_POPOVER(popover));
 }
 
+static void on_hamburger_clicked(GtkButton *button, gpointer user_data) {
+    (void)button;
+    GtkPopover *popover = GTK_POPOVER(user_data);
+    if (gtk_widget_get_visible(GTK_WIDGET(popover)))
+        gtk_popover_popdown(popover);
+    else
+        gtk_popover_popup(popover);
+}
+
 /* ---- Menu item callbacks ------------------------------------------------- */
 
 static void on_menu_open_clicked(GtkButton *button, gpointer user_data) {
@@ -539,7 +548,7 @@ void activate(GtkApplication *application, gpointer user_data) {
     GtkWidget *undo_button      = gtk_button_new_from_icon_name("edit-undo-symbolic");
     GtkWidget *redo_button      = gtk_button_new_from_icon_name("edit-redo-symbolic");
     GtkWidget *load_more_button = gtk_button_new_with_label("Load More");
-    GtkWidget *menu_button      = gtk_menu_button_new();
+    GtkWidget *menu_button      = gtk_button_new();
 
     gtk_widget_add_css_class(new_button,  "flat");
     gtk_widget_add_css_class(undo_button, "flat");
@@ -552,8 +561,8 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_widget_set_tooltip_text(load_more_button, "Load next chunk");
     gtk_widget_set_tooltip_text(menu_button,      "More options");
 
-    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu_button),
-                                   "open-menu-symbolic");
+    gtk_button_set_icon_name(GTK_BUTTON(menu_button),
+                              "open-menu-symbolic");
 
     /* ---- Hamburger menu ---- */
     GtkWidget *menu_popover = gtk_popover_new();
@@ -564,7 +573,7 @@ void activate(GtkApplication *application, gpointer user_data) {
     gtk_widget_set_size_request(menu_box, 260, -1);
 
     gtk_popover_set_child(GTK_POPOVER(menu_popover), menu_box);
-    gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu_button), menu_popover);
+    gtk_widget_set_parent(menu_popover, menu_button);
 
     /* Helper macro: two equally-wide buttons side by side */
 #define MENU_ROW2(a, b) do { \
@@ -796,6 +805,7 @@ void activate(GtkApplication *application, gpointer user_data) {
     g_signal_connect(dark_mode_check,   "toggled", G_CALLBACK(on_dark_mode_toggled),         app);
     g_signal_connect(read_only_check,   "toggled", G_CALLBACK(on_read_only_toggled),         app);
 
+    g_signal_connect(menu_button,      "clicked", G_CALLBACK(on_hamburger_clicked),    menu_popover);
     g_signal_connect(new_button,       "clicked", G_CALLBACK(on_new_clicked),          app);
     g_signal_connect(undo_button,      "clicked", G_CALLBACK(on_undo_clicked),         app);
     g_signal_connect(redo_button,      "clicked", G_CALLBACK(on_redo_clicked),         app);
