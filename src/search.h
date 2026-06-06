@@ -1,6 +1,6 @@
 /**
  * @file search.h
- * @brief Find and replace actions for the active editor buffer.
+ * @brief Find/replace in the active buffer plus recursive search across files.
  */
 #ifndef SEARCH_H
 #define SEARCH_H
@@ -11,5 +11,6 @@ void search_find_next(AppWidgets *app);
 void search_find_prev(AppWidgets *app);
 void search_replace_current(AppWidgets *app);
 void search_replace_all(AppWidgets *app);
+void open_find_in_files_dialog(AppWidgets *app);
 
 #endif

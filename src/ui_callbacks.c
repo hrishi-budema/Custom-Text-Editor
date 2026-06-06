@@ -400,8 +400,12 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
     case GDK_KEY_y:
         perform_redo(app);    return TRUE;
     case GDK_KEY_f:
-        gtk_search_bar_set_search_mode(GTK_SEARCH_BAR(app->find_bar), TRUE);
-        gtk_widget_grab_focus(GTK_WIDGET(app->find_entry));
+        if (shift) {
+            open_find_in_files_dialog(app);
+        } else {
+            gtk_search_bar_set_search_mode(GTK_SEARCH_BAR(app->find_bar), TRUE);
+            gtk_widget_grab_focus(GTK_WIDGET(app->find_entry));
+        }
         return TRUE;
     case GDK_KEY_g:
         if (shift) search_find_prev(app); else search_find_next(app);

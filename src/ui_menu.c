@@ -1,6 +1,7 @@
 #include "ui_menu.h"
 #include "features.h"
 #include "highlight.h"
+#include "search.h"
 
 /* ---- Popover dismiss helper ---------------------------------------------- */
 
@@ -56,6 +57,11 @@ static void on_menu_zoom_out_clicked(GtkButton *button, gpointer user_data) {
 static void on_menu_goto_clicked(GtkButton *button, gpointer user_data) {
     popdown_menu_popover(button);
     goto_line_dialog(user_data);
+}
+
+static void on_menu_find_in_files_clicked(GtkButton *button, gpointer user_data) {
+    popdown_menu_popover(button);
+    open_find_in_files_dialog(user_data);
 }
 
 /* ---- Toggle callbacks ---------------------------------------------------- */
@@ -197,8 +203,13 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     /* ── Editing ── */
     gtk_box_append(GTK_BOX(menu_box),
                    make_section_label("Editing", menu_popover));
+    GtkWidget *find_in_files_btn = make_item_button("Find in Files…", menu_popover);
     GtkWidget *autocorrect_check = gtk_check_button_new_with_label("Autocorrect");
     GtkWidget *read_only_check   = gtk_check_button_new_with_label("Read Only");
+    GtkWidget *find_in_files_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_hexpand(find_in_files_btn, TRUE);
+    gtk_box_append(GTK_BOX(find_in_files_row), find_in_files_btn);
+    gtk_box_append(GTK_BOX(menu_box), find_in_files_row);
     append_row2(menu_box, autocorrect_check, read_only_check);
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
@@ -228,6 +239,7 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     g_signal_connect(zoom_in_btn,      "clicked", G_CALLBACK(on_menu_zoom_in_clicked),   app);
     g_signal_connect(zoom_out_btn,     "clicked", G_CALLBACK(on_menu_zoom_out_clicked),  app);
     g_signal_connect(goto_btn,         "clicked", G_CALLBACK(on_menu_goto_clicked),      app);
+    g_signal_connect(find_in_files_btn,"clicked", G_CALLBACK(on_menu_find_in_files_clicked), app);
     g_signal_connect(quit_btn,         "clicked", G_CALLBACK(on_menu_quit_clicked),      app);
 
     g_signal_connect(word_wrap_check,    "toggled", G_CALLBACK(on_word_wrap_toggled),        app);
