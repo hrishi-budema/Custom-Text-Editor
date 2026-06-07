@@ -75,7 +75,7 @@ typedef struct {
     gboolean          has_available_ram;
     guint64           available_ram_bytes;
     PendingAction     pending_action;
-    GFile            *pending_recent_file;
+    gchar            *pending_recent_file;
     UndoHistory      *history;
     gboolean          ignore_history;
     GtkTextTag       *search_tag;
@@ -100,6 +100,7 @@ void close_application(AppWidgets *app);
 
 gboolean save_buffer_to_file(AppWidgets *app, GFile *file);
 gboolean load_next_chunk(AppWidgets *app, gboolean update_status);
+void load_file_into_buffer_path(AppWidgets *app, const gchar *path);
 void load_file_into_buffer(AppWidgets *app, GFile *file);
 void sync_piece_table_with_buffer(AppWidgets *app);
 

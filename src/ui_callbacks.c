@@ -218,8 +218,10 @@ gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
     if (!G_VALUE_HOLDS(value, G_TYPE_FILE)) return FALSE;
 
     GFile *file = g_value_get_object(value);
-    if (app->pending_recent_file) g_object_unref(app->pending_recent_file);
-    app->pending_recent_file = g_object_ref(file);
+    gchar *path = g_file_get_path(file);
+    if (path == NULL) return FALSE;
+    g_free(app->pending_recent_file);
+    app->pending_recent_file = path;
     run_or_defer_action(app, PENDING_ACTION_OPEN_RECENT);
     return TRUE;
 }

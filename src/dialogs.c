@@ -81,8 +81,8 @@ void continue_pending_action(AppWidgets *app) {
         break;
     case PENDING_ACTION_OPEN_RECENT:
         if (app->pending_recent_file != NULL) {
-            load_file_into_buffer(app, app->pending_recent_file);
-            g_object_unref(app->pending_recent_file);
+            load_file_into_buffer_path(app, app->pending_recent_file);
+            g_free(app->pending_recent_file);
             app->pending_recent_file = NULL;
         }
         break;
@@ -142,8 +142,8 @@ void run_or_defer_action(AppWidgets *app, PendingAction action) {
         break;
     case PENDING_ACTION_OPEN_RECENT:
         if (app->pending_recent_file != NULL) {
-            load_file_into_buffer(app, app->pending_recent_file);
-            g_object_unref(app->pending_recent_file);
+            load_file_into_buffer_path(app, app->pending_recent_file);
+            g_free(app->pending_recent_file);
             app->pending_recent_file = NULL;
         }
         break;

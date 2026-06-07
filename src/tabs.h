@@ -65,7 +65,7 @@ struct _TabData {
 
     /* Pending actions */
     PendingAction     pending_action;
-    GFile            *pending_recent_file;
+    gchar            *pending_recent_file;
 
     /* Syntax highlighting */
     gboolean          syntax_highlight;

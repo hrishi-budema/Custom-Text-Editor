@@ -66,10 +66,8 @@ void features_free(AppWidgets *app) {
         app->recent_files = NULL;
     }
 
-    if (app->pending_recent_file != NULL) {
-        g_object_unref(app->pending_recent_file);
-        app->pending_recent_file = NULL;
-    }
+    g_free(app->pending_recent_file);
+    app->pending_recent_file = NULL;
 }
 
 /* ---- Zoom ---------------------------------------------------------------- */
@@ -285,20 +283,13 @@ static void on_recent_file_clicked(GtkButton *button, gpointer user_data) {
 
     if (fpath == NULL) return;
 
-    GFile *file = g_file_new_for_path(fpath);
-
     if (app->is_modified) {
-        if (app->pending_recent_file != NULL) {
-            g_object_unref(app->pending_recent_file);
-        }
-
-        app->pending_recent_file = g_object_ref(file);
+        g_free(app->pending_recent_file);
+        app->pending_recent_file = g_strdup(fpath);
         show_unsaved_changes_dialog(app, PENDING_ACTION_OPEN_RECENT);
     } else {
-        load_file_into_buffer(app, file);
+        load_file_into_buffer_path(app, fpath);
     }
-
-    g_object_unref(file);
 }
 
 void add_recent_file(AppWidgets *app, const gchar *path) {

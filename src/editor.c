@@ -265,6 +265,18 @@ void close_application(AppWidgets *app) {
     gtk_window_destroy(app->window);
 }
 
+void load_file_into_buffer_path(AppWidgets *app, const gchar *path) {
+    GFile *file;
+
+    if (path == NULL || path[0] == '\0') {
+        return;
+    }
+
+    file = g_file_new_for_path(path);
+    load_file_into_buffer(app, file);
+    g_object_unref(file);
+}
+
 void load_file_into_buffer(AppWidgets *app, GFile *file) {
     GFileInputStream *file_stream = NULL;
     GDataInputStream *lazy_stream = NULL;
