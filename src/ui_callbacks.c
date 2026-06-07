@@ -392,7 +392,7 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         if (shift)
             show_save_dialog(app, "Save File As");
         else if (app->current_file != NULL)
-            save_buffer_to_file(app, app->current_file);
+            save_buffer_to_file_path(app, app->current_file);
         else
             show_save_dialog(app, "Save File");
         return TRUE;

@@ -8,7 +8,7 @@ static void on_unsaved_changes_response(GtkDialog *dialog, gint response, gpoint
 
     if (response == GTK_RESPONSE_ACCEPT) {
         if (app->current_file != NULL) {
-            if (save_buffer_to_file(app, app->current_file)) {
+            if (save_buffer_to_file_path(app, app->current_file)) {
                 continue_pending_action(app);
             } else {
                 app->pending_action = PENDING_ACTION_NONE;
@@ -118,7 +118,9 @@ void show_save_dialog(AppWidgets *app, const char *title) {
     );
 
     if (app->current_file != NULL) {
-        gtk_file_chooser_set_file(GTK_FILE_CHOOSER(dialog), app->current_file, NULL);
+        GFile *file = g_file_new_for_path(app->current_file);
+        gtk_file_chooser_set_file(GTK_FILE_CHOOSER(dialog), file, NULL);
+        g_object_unref(file);
     } else {
         gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), "Untitled.txt");
     }

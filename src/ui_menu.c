@@ -23,7 +23,7 @@ static void on_menu_save_clicked(GtkButton *button, gpointer user_data) {
     AppWidgets *app = user_data;
     popdown_menu_popover(button);
     if (app->current_file != NULL)
-        save_buffer_to_file(app, app->current_file);
+        save_buffer_to_file_path(app, app->current_file);
     else
         show_save_dialog(app, "Save File");
 }
