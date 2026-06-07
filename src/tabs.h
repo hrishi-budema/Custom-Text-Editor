@@ -50,7 +50,7 @@ struct _TabData {
 
     /* File state */
     gchar            *current_file;
-    GDataInputStream *lazy_stream;
+    FILE             *lazy_stream;
     gboolean          is_modified;
     gboolean          ignore_buffer_changes;
     gboolean          ignore_history;

@@ -449,8 +449,7 @@ static void tab_free_doc(TabData *t) {
     if (t->highlight_idle_id)   g_source_remove(t->highlight_idle_id);
     if (t->autocorrect_idle_id) g_source_remove(t->autocorrect_idle_id);
     if (t->lazy_stream) {
-        g_input_stream_close(G_INPUT_STREAM(t->lazy_stream), NULL, NULL);
-        g_object_unref(t->lazy_stream);
+        fclose(t->lazy_stream);
     }
     g_free(t->current_file);
     g_free(t->pending_recent_file);

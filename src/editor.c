@@ -7,7 +7,10 @@
 #include "system_info.h"
 #include "tabs.h"
 
+#include <fcntl.h>
+#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 static void set_rendered_text_cache(AppWidgets *app, const gchar *text, gsize length) {
     if (app->rendered_text_cache == NULL) {
@@ -184,7 +187,7 @@ void set_load_more_available(AppWidgets *app, gboolean available) {
 
 void clear_lazy_loader(AppWidgets *app) {
     if (app->lazy_stream != NULL) {
-        g_object_unref(app->lazy_stream);
+        fclose(app->lazy_stream);
         app->lazy_stream = NULL;
     }
 
@@ -268,54 +271,45 @@ void close_application(AppWidgets *app) {
 }
 
 void load_file_into_buffer_path(AppWidgets *app, const gchar *path) {
-    GFile *file;
+    FILE *stream;
+    int fd;
 
     if (path == NULL || path[0] == '\0') {
         return;
     }
 
-    file = g_file_new_for_path(path);
-    load_file_into_buffer(app, file);
-    g_object_unref(file);
-}
-
-void load_file_into_buffer(AppWidgets *app, GFile *file) {
-    GFileInputStream *file_stream = NULL;
-    GDataInputStream *lazy_stream = NULL;
-    GError *error = NULL;
-
-    file_stream = g_file_read(file, NULL, &error);
-
-    if (file_stream == NULL) {
-        set_status(app, error->message);
-        g_clear_error(&error);
+    fd = open(path, O_RDONLY);
+    if (fd < 0) {
+        set_status(app, g_strerror(errno));
         return;
     }
 
-    lazy_stream = g_data_input_stream_new(G_INPUT_STREAM(file_stream));
-    g_data_input_stream_set_newline_type(lazy_stream, G_DATA_STREAM_NEWLINE_TYPE_ANY);
-    g_object_unref(file_stream);
+    stream = fdopen(fd, "r");
+    if (stream == NULL) {
+        close(fd);
+        set_status(app, g_strerror(errno));
+        return;
+    }
 
     clear_lazy_loader(app);
-    update_system_info_for_path(app, g_file_peek_path(file));
+    update_system_info_for_path(app, path);
     piece_table_clear(app->piece_table);
     history_clear(app->history);
-    app->lazy_stream = lazy_stream;
+    app->lazy_stream = stream;
     app->loaded_line_count = 0;
     highlight_cancel(app);
     highlight_clear(app);
     replace_buffer_contents(app, "", 0);
-    set_current_file_path(app, g_file_peek_path(file));
+    set_current_file_path(app, path);
     load_next_chunk(app, TRUE);
-
-    gchar *fpath = g_file_get_path(file);
-    if (fpath != NULL) {
-        add_recent_file(app, fpath);
-        g_free(fpath);
-    }
+    add_recent_file(app, path);
 
     highlight_detect_language(app);
     highlight_schedule(app);
+}
+
+void load_file_into_buffer(AppWidgets *app, GFile *file) {
+    load_file_into_buffer_path(app, g_file_peek_path(file));
 }
 
 gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
@@ -359,9 +353,10 @@ gboolean save_buffer_to_file_path(AppWidgets *app, const gchar *path) {
 
 gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
     GString *chunk = NULL;
-    GError *error = NULL;
     gsize chunk_line_count = 0;
     gboolean reached_end = FALSE;
+    char *line = NULL;
+    size_t capacity = 0;
 
     if (app->lazy_stream == NULL) {
         if (update_status) {
@@ -374,27 +369,17 @@ gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
     chunk = g_string_new(NULL);
 
     while (chunk_line_count < LAZY_LOAD_LINES_PER_CHUNK) {
-        gsize length = 0;
-        gchar *line = g_data_input_stream_read_line_utf8(app->lazy_stream, &length, NULL, &error);
+        ssize_t length = getline(&line, &capacity, app->lazy_stream);
 
-        if (line == NULL) {
-            reached_end = error == NULL;
+        if (length < 0) {
+            reached_end = TRUE;
             break;
         }
 
         g_string_append_len(chunk, line, length);
-        g_string_append_c(chunk, '\n');
-        g_free(line);
         chunk_line_count++;
     }
-
-    if (error != NULL) {
-        set_status(app, error->message);
-        g_clear_error(&error);
-        g_string_free(chunk, TRUE);
-        clear_lazy_loader(app);
-        return FALSE;
-    }
+    g_free(line);
 
     if (chunk->len > 0) {
         piece_table_append_original(app->piece_table, chunk->str, chunk->len);

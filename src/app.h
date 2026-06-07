@@ -5,6 +5,7 @@
 #ifndef APP_H
 #define APP_H
 
+#include <stdio.h>
 #include <gtk/gtk.h>
 
 #ifndef G_APPLICATION_DEFAULT_FLAGS
@@ -63,7 +64,7 @@ typedef struct {
     PieceTable       *piece_table;
     GString          *rendered_text_cache;
     gchar            *current_file;
-    GDataInputStream *lazy_stream;
+    FILE            *lazy_stream;
     gboolean          is_modified;
     gboolean          ignore_buffer_changes;
     gboolean          allow_window_close;
