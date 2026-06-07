@@ -18,10 +18,8 @@ void clear_system_info(AppWidgets *app) {
 }
 
 #ifdef __linux__
-static void query_file_size(AppWidgets *app, GFile *file) {
-    char *path = g_file_get_path(file);
-
-    if (path == NULL) {
+static void query_file_size(AppWidgets *app, const gchar *path) {
+    if (path == NULL || path[0] == '\0') {
         return;
     }
 
@@ -31,8 +29,6 @@ static void query_file_size(AppWidgets *app, GFile *file) {
         app->has_file_size = TRUE;
         app->current_file_size_bytes = (goffset)file_stat.st_size;
     }
-
-    g_free(path);
 }
 
 static void query_total_ram_from_sysconf(AppWidgets *app) {
@@ -85,28 +81,15 @@ static void query_ram_info(AppWidgets *app) {
 }
 #endif
 
-void update_system_info_for_file(AppWidgets *app, GFile *file) {
+void update_system_info_for_path(AppWidgets *app, const gchar *path) {
     clear_system_info(app);
 
 #ifdef __linux__
-    query_file_size(app, file);
+    query_file_size(app, path);
     query_ram_info(app);
 #else
-    (void)file;
+    (void)path;
 #endif
-}
-
-void update_system_info_for_path(AppWidgets *app, const gchar *path) {
-    GFile *file;
-
-    if (path == NULL || path[0] == '\0') {
-        clear_system_info(app);
-        return;
-    }
-
-    file = g_file_new_for_path(path);
-    update_system_info_for_file(app, file);
-    g_object_unref(file);
 }
 
 guint64 get_process_ram_usage_bytes(void) {

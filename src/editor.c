@@ -232,17 +232,6 @@ void set_current_file_path(AppWidgets *app, const gchar *path) {
     update_window_title(app);
 }
 
-void set_current_file(AppWidgets *app, GFile *file) {
-    gchar *path = NULL;
-
-    if (file != NULL) {
-        path = g_file_get_path(file);
-    }
-
-    set_current_file_path(app, path);
-    g_free(path);
-}
-
 void set_modified(AppWidgets *app, gboolean modified) {
     if (app->is_modified == modified) {
         return;
@@ -259,7 +248,7 @@ void create_new_document(AppWidgets *app) {
     history_clear(app->history);
     app->loaded_line_count = 0;
     replace_buffer_contents(app, "", 0);
-    set_current_file(app, NULL);
+    set_current_file_path(app, NULL);
     app->highlight_lang = 0;
     highlight_clear(app);
     set_status(app, "New file.");
@@ -306,24 +295,6 @@ void load_file_into_buffer_path(AppWidgets *app, const gchar *path) {
 
     highlight_detect_language(app);
     highlight_schedule(app);
-}
-
-void load_file_into_buffer(AppWidgets *app, GFile *file) {
-    load_file_into_buffer_path(app, g_file_peek_path(file));
-}
-
-gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
-    gchar *path;
-    gboolean saved;
-
-    if (file == NULL) {
-        return FALSE;
-    }
-
-    path = g_file_get_path(file);
-    saved = save_buffer_to_file_path(app, path);
-    g_free(path);
-    return saved;
 }
 
 gboolean save_buffer_to_file_path(AppWidgets *app, const gchar *path) {

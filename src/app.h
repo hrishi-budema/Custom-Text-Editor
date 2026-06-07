@@ -95,16 +95,13 @@ void clear_lazy_loader(AppWidgets *app);
 gchar *get_document_name(AppWidgets *app);
 void update_window_title(AppWidgets *app);
 void set_current_file_path(AppWidgets *app, const gchar *path);
-void set_current_file(AppWidgets *app, GFile *file);
 void set_modified(AppWidgets *app, gboolean modified);
 void create_new_document(AppWidgets *app);
 void close_application(AppWidgets *app);
 
 gboolean save_buffer_to_file_path(AppWidgets *app, const gchar *path);
-gboolean save_buffer_to_file(AppWidgets *app, GFile *file);
 gboolean load_next_chunk(AppWidgets *app, gboolean update_status);
 void load_file_into_buffer_path(AppWidgets *app, const gchar *path);
-void load_file_into_buffer(AppWidgets *app, GFile *file);
 void sync_piece_table_with_buffer(AppWidgets *app);
 
 void perform_undo(AppWidgets *app);
