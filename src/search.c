@@ -1,7 +1,10 @@
 #include "search.h"
 #include "tabs.h"
 
+#include <fcntl.h>
+#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 enum {
     FIND_IN_FILES_MAX_RESULTS = 500,
@@ -372,36 +375,37 @@ static gboolean scan_line_for_matches(FindInFilesSearchState *state,
 
 static void search_file_for_matches(GFile *file, FindInFilesSearchState *state) {
     gchar *path = g_file_get_path(file);
-    GFileInputStream *file_stream;
-    GDataInputStream *line_stream;
-    GError *error = NULL;
+    FILE *stream;
+    int fd;
     gboolean file_had_match = FALSE;
     gint line_number = 0;
+    char *line = NULL;
+    size_t capacity = 0;
 
     if (path == NULL) {
         state->skipped_other_files++;
         return;
     }
 
-    file_stream = g_file_read(file, NULL, &error);
-    if (file_stream == NULL) {
+    fd = open(path, O_RDONLY);
+    if (fd < 0) {
         state->skipped_other_files++;
-        g_clear_error(&error);
+        g_free(path);
+        return;
+    }
+
+    stream = fdopen(fd, "r");
+    if (stream == NULL) {
+        close(fd);
+        state->skipped_other_files++;
         g_free(path);
         return;
     }
 
     state->files_scanned++;
-    line_stream = g_data_input_stream_new(G_INPUT_STREAM(file_stream));
-    g_data_input_stream_set_newline_type(line_stream,
-                                         G_DATA_STREAM_NEWLINE_TYPE_ANY);
 
     while (!state->hit_result_limit) {
-        gsize length = 0;
-        gchar *line = g_data_input_stream_read_line_utf8(line_stream, &length,
-                                                         NULL, &error);
-
-        if (line == NULL) {
+        if (getline(&line, &capacity, stream) < 0) {
             break;
         }
 
@@ -409,25 +413,13 @@ static void search_file_for_matches(GFile *file, FindInFilesSearchState *state) 
         if (scan_line_for_matches(state, path, line_number, line)) {
             file_had_match = TRUE;
         }
-
-        g_free(line);
     }
 
     if (file_had_match) {
         state->files_with_matches++;
     }
-
-    if (error != NULL) {
-        if (error->domain == G_CONVERT_ERROR) {
-            state->skipped_binary_files++;
-        } else {
-            state->skipped_other_files++;
-        }
-        g_clear_error(&error);
-    }
-
-    g_object_unref(line_stream);
-    g_object_unref(file_stream);
+    g_free(line);
+    fclose(stream);
     g_free(path);
 }
 
