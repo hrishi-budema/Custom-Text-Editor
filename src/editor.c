@@ -313,42 +313,61 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
 }
 
 gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
-    gchar *contents = NULL;
-    GError *error = NULL;
+    gchar *path;
+    gboolean saved;
 
-    if (!ensure_full_file_loaded(app)) {
+    if (file == NULL) {
+        return FALSE;
+    }
+
+    path = g_file_get_path(file);
+    saved = save_buffer_to_file_path(app, path);
+    g_free(path);
+    return saved;
+}
+
+gboolean save_buffer_to_file_path(AppWidgets *app, const gchar *path) {
+    gchar *contents = NULL;
+    const gchar *data;
+    gsize remaining;
+    int fd;
+
+    if (path == NULL || path[0] == '\0' || !ensure_full_file_loaded(app)) {
         return FALSE;
     }
 
     contents = piece_table_build_text(app->piece_table);
-
-    if (!g_file_replace_contents(file, contents, strlen(contents), NULL, FALSE, G_FILE_CREATE_NONE, NULL, NULL, &error)) {
-        set_status(app, error->message);
-        g_clear_error(&error);
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) {
+        set_status(app, g_strerror(errno));
         g_free(contents);
         return FALSE;
     }
 
-    set_current_file_path(app, g_file_peek_path(file));
-    set_modified(app, FALSE);
-    set_status(app, "File saved.");
+    data = contents;
+    remaining = strlen(contents);
 
-    g_free(contents);
-    return TRUE;
-}
+    while (remaining > 0) {
+        ssize_t written = write(fd, data, remaining);
 
-gboolean save_buffer_to_file_path(AppWidgets *app, const gchar *path) {
-    GFile *file;
-    gboolean saved;
+        if (written <= 0) {
+            close(fd);
+            set_status(app, written < 0 ? g_strerror(errno) : "File save failed.");
+            g_free(contents);
+            return FALSE;
+        }
 
-    if (path == NULL || path[0] == '\0') {
-        return FALSE;
+        data += written;
+        remaining -= (gsize)written;
     }
 
-    file = g_file_new_for_path(path);
-    saved = save_buffer_to_file(app, file);
-    g_object_unref(file);
-    return saved;
+    close(fd);
+
+    set_current_file_path(app, path);
+    set_modified(app, FALSE);
+    set_status(app, "File saved.");
+    g_free(contents);
+    return TRUE;
 }
 
 gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
