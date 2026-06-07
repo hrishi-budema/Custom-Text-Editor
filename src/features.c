@@ -1,8 +1,10 @@
 #include "features.h"
 #include "highlight.h"
 
+#include <fcntl.h>
 #include <pango/pangocairo.h>
 #include <string.h>
+#include <unistd.h>
 
 #define RECENT_MAX 10
 
@@ -244,24 +246,49 @@ static void save_recent_files(AppWidgets *app) {
         g_string_append_c(content, '\n');
     }
 
-    g_file_set_contents(path, content->str, (gssize)content->len, NULL);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+    if (fd >= 0) {
+        const gchar *data = content->str;
+        gsize remaining = content->len;
+
+        while (remaining > 0) {
+            ssize_t written = write(fd, data, remaining);
+            if (written <= 0) break;
+            data += written;
+            remaining -= (gsize)written;
+        }
+
+        close(fd);
+    }
+
     g_string_free(content, TRUE);
     g_free(path);
 }
 
 void load_recent_files(AppWidgets *app) {
     gchar *path    = get_recent_files_path();
-    gchar *content = NULL;
+    GString *content = g_string_new(NULL);
+    gchar buffer[4096];
+    int fd = open(path, O_RDONLY);
 
-    if (!g_file_get_contents(path, &content, NULL, NULL)) {
+    if (fd < 0) {
+        g_string_free(content, TRUE);
         g_free(path);
         return;
     }
 
+    for (;;) {
+        ssize_t nread = read(fd, buffer, sizeof(buffer));
+        if (nread <= 0) break;
+        g_string_append_len(content, buffer, (gsize)nread);
+    }
+
+    close(fd);
     g_free(path);
 
-    gchar **lines = g_strsplit(content, "\n", -1);
-    g_free(content);
+    gchar **lines = g_strsplit(content->str, "\n", -1);
+    g_string_free(content, TRUE);
 
     for (gint i = 0; lines[i] != NULL; i++) {
         g_strstrip(lines[i]);
