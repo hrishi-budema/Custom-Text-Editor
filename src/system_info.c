@@ -96,6 +96,19 @@ void update_system_info_for_file(AppWidgets *app, GFile *file) {
 #endif
 }
 
+void update_system_info_for_path(AppWidgets *app, const gchar *path) {
+    GFile *file;
+
+    if (path == NULL || path[0] == '\0') {
+        clear_system_info(app);
+        return;
+    }
+
+    file = g_file_new_for_path(path);
+    update_system_info_for_file(app, file);
+    g_object_unref(file);
+}
+
 guint64 get_process_ram_usage_bytes(void) {
 #ifdef __linux__
     FILE *status = fopen("/proc/self/status", "r");

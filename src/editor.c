@@ -223,6 +223,20 @@ void update_window_title(AppWidgets *app) {
     g_free(file_name);
 }
 
+void set_current_file_path(AppWidgets *app, const gchar *path) {
+    GFile *file = NULL;
+
+    if (path != NULL && path[0] != '\0') {
+        file = g_file_new_for_path(path);
+    }
+
+    set_current_file(app, file);
+
+    if (file != NULL) {
+        g_object_unref(file);
+    }
+}
+
 void set_current_file(AppWidgets *app, GFile *file) {
     GFile *new_file = NULL;
 
@@ -339,6 +353,20 @@ gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
 
     g_free(contents);
     return TRUE;
+}
+
+gboolean save_buffer_to_file_path(AppWidgets *app, const gchar *path) {
+    GFile *file;
+    gboolean saved;
+
+    if (path == NULL || path[0] == '\0') {
+        return FALSE;
+    }
+
+    file = g_file_new_for_path(path);
+    saved = save_buffer_to_file(app, file);
+    g_object_unref(file);
+    return saved;
 }
 
 gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
