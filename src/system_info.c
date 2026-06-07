@@ -95,3 +95,25 @@ void update_system_info_for_file(AppWidgets *app, GFile *file) {
     (void)file;
 #endif
 }
+
+guint64 get_process_ram_usage_bytes(void) {
+#ifdef __linux__
+    FILE *status = fopen("/proc/self/status", "r");
+    char line[256];
+    unsigned long value_kb = 0;
+
+    if (status == NULL) {
+        return 0;
+    }
+
+    while (fgets(line, sizeof(line), status) != NULL) {
+        if (sscanf(line, "VmRSS:%lu kB", &value_kb) == 1) {
+            fclose(status);
+            return (guint64)value_kb * 1024u;
+        }
+    }
+
+    fclose(status);
+#endif
+    return 0;
+}

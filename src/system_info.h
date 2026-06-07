@@ -9,5 +9,6 @@
 
 void clear_system_info(AppWidgets *app);
 void update_system_info_for_file(AppWidgets *app, GFile *file);
+guint64 get_process_ram_usage_bytes(void);
 
 #endif

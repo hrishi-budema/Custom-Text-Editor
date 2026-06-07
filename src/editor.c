@@ -32,6 +32,26 @@ static void append_rendered_text_cache(AppWidgets *app, const gchar *text, gsize
 }
 
 static gchar *build_partial_load_status(const AppWidgets *app) {
+    guint64 process_ram = get_process_ram_usage_bytes();
+
+    if (app->has_file_size && app->has_available_ram && process_ram > 0) {
+        gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
+        gchar *used_ram = g_format_size(process_ram);
+        gchar *available_ram = g_format_size(app->available_ram_bytes);
+        gchar *message = g_strdup_printf(
+            "Loaded %zu lines from a %s file. App RAM: %s. Available RAM: %s. Click Load More to continue.",
+            app->loaded_line_count,
+            file_size,
+            used_ram,
+            available_ram
+        );
+
+        g_free(available_ram);
+        g_free(used_ram);
+        g_free(file_size);
+        return message;
+    }
+
     if (app->has_file_size && app->has_available_ram) {
         gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
         gchar *available_ram = g_format_size(app->available_ram_bytes);
@@ -66,6 +86,23 @@ static gchar *build_partial_load_status(const AppWidgets *app) {
 }
 
 static gchar *build_complete_load_status(const AppWidgets *app) {
+    guint64 process_ram = get_process_ram_usage_bytes();
+
+    if (app->has_file_size && process_ram > 0) {
+        gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
+        gchar *used_ram = g_format_size(process_ram);
+        gchar *message = g_strdup_printf(
+            "Loaded entire file (%zu lines, %s). App RAM: %s.",
+            app->loaded_line_count,
+            file_size,
+            used_ram
+        );
+
+        g_free(used_ram);
+        g_free(file_size);
+        return message;
+    }
+
     if (app->has_file_size) {
         gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
         gchar *message = g_strdup_printf(
