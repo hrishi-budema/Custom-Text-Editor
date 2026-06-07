@@ -35,7 +35,9 @@ static void on_open_response(GtkNativeDialog *dialog, gint response, gpointer us
         GFile *file = gtk_file_chooser_get_file(GTK_FILE_CHOOSER(dialog));
 
         if (file != NULL) {
-            load_file_into_buffer(app, file);
+            gchar *path = g_file_get_path(file);
+            load_file_into_buffer_path(app, path);
+            g_free(path);
             g_object_unref(file);
         }
     } else {
@@ -52,11 +54,13 @@ static void on_save_response(GtkNativeDialog *dialog, gint response, gpointer us
         GFile *file = gtk_file_chooser_get_file(GTK_FILE_CHOOSER(dialog));
 
         if (file != NULL) {
-            if (save_buffer_to_file(app, file)) {
+            gchar *path = g_file_get_path(file);
+            if (save_buffer_to_file_path(app, path)) {
                 continue_pending_action(app);
             } else {
                 app->pending_action = PENDING_ACTION_NONE;
             }
+            g_free(path);
             g_object_unref(file);
         }
     } else {
