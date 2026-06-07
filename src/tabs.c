@@ -452,7 +452,7 @@ static void tab_free_doc(TabData *t) {
         g_input_stream_close(G_INPUT_STREAM(t->lazy_stream), NULL, NULL);
         g_object_unref(t->lazy_stream);
     }
-    if (t->current_file)        g_object_unref(t->current_file);
+    g_free(t->current_file);
     g_free(t->pending_recent_file);
     if (t->piece_table)         piece_table_free(t->piece_table);
     if (t->rendered_text_cache) g_string_free(t->rendered_text_cache, TRUE);

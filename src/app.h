@@ -62,7 +62,7 @@ typedef struct {
     GtkWidget        *line_number_area;
     PieceTable       *piece_table;
     GString          *rendered_text_cache;
-    GFile            *current_file;
+    gchar            *current_file;
     GDataInputStream *lazy_stream;
     gboolean          is_modified;
     gboolean          ignore_buffer_changes;

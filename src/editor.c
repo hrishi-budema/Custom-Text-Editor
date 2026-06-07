@@ -195,7 +195,7 @@ gchar *get_document_name(AppWidgets *app) {
     gchar *file_name = NULL;
 
     if (app->current_file != NULL) {
-        file_name = g_file_get_basename(app->current_file);
+        file_name = g_path_get_basename(app->current_file);
     }
 
     if (file_name == NULL) {
@@ -224,32 +224,20 @@ void update_window_title(AppWidgets *app) {
 }
 
 void set_current_file_path(AppWidgets *app, const gchar *path) {
-    GFile *file = NULL;
-
-    if (path != NULL && path[0] != '\0') {
-        file = g_file_new_for_path(path);
-    }
-
-    set_current_file(app, file);
-
-    if (file != NULL) {
-        g_object_unref(file);
-    }
+    g_free(app->current_file);
+    app->current_file = (path != NULL && path[0] != '\0') ? g_strdup(path) : NULL;
+    update_window_title(app);
 }
 
 void set_current_file(AppWidgets *app, GFile *file) {
-    GFile *new_file = NULL;
+    gchar *path = NULL;
 
     if (file != NULL) {
-        new_file = g_object_ref(file);
+        path = g_file_get_path(file);
     }
 
-    if (app->current_file != NULL) {
-        g_object_unref(app->current_file);
-    }
-
-    app->current_file = new_file;
-    update_window_title(app);
+    set_current_file_path(app, path);
+    g_free(path);
 }
 
 void set_modified(AppWidgets *app, gboolean modified) {
@@ -309,7 +297,7 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
     g_object_unref(file_stream);
 
     clear_lazy_loader(app);
-    update_system_info_for_file(app, file);
+    update_system_info_for_path(app, g_file_peek_path(file));
     piece_table_clear(app->piece_table);
     history_clear(app->history);
     app->lazy_stream = lazy_stream;
@@ -317,7 +305,7 @@ void load_file_into_buffer(AppWidgets *app, GFile *file) {
     highlight_cancel(app);
     highlight_clear(app);
     replace_buffer_contents(app, "", 0);
-    set_current_file(app, file);
+    set_current_file_path(app, g_file_peek_path(file));
     load_next_chunk(app, TRUE);
 
     gchar *fpath = g_file_get_path(file);
@@ -347,7 +335,7 @@ gboolean save_buffer_to_file(AppWidgets *app, GFile *file) {
         return FALSE;
     }
 
-    set_current_file(app, file);
+    set_current_file_path(app, g_file_peek_path(file));
     set_modified(app, FALSE);
     set_status(app, "File saved.");
 

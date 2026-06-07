@@ -49,7 +49,7 @@ struct _TabData {
     UndoHistory      *history;
 
     /* File state */
-    GFile            *current_file;
+    gchar            *current_file;
     GDataInputStream *lazy_stream;
     gboolean          is_modified;
     gboolean          ignore_buffer_changes;

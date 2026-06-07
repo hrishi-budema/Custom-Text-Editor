@@ -149,17 +149,17 @@ static gboolean current_tab_is_blank(AppWidgets *app) {
     return gtk_text_iter_equal(&start, &end);
 }
 
-static gint find_reusable_tab_for_file(AppWidgets *app, GFile *file) {
+static gint find_reusable_tab_for_file(AppWidgets *app, const gchar *path) {
     for (guint i = 0; i < app->tabs->len; i++) {
         TabData *tab = g_ptr_array_index(app->tabs, i);
-        GFile   *tab_file = (i == (guint)app->current_tab_idx)
+        const gchar *tab_file = (i == (guint)app->current_tab_idx)
                             ? app->current_file
                             : tab->current_file;
         gboolean modified = (i == (guint)app->current_tab_idx)
                             ? app->is_modified
                             : tab->is_modified;
 
-        if (tab_file != NULL && !modified && g_file_equal(tab_file, file)) {
+        if (tab_file != NULL && !modified && g_strcmp0(tab_file, path) == 0) {
             return (gint)i;
         }
     }
@@ -183,14 +183,7 @@ static gchar *get_initial_find_in_files_query(AppWidgets *app) {
 
 static gchar *get_initial_find_in_files_folder(AppWidgets *app) {
     if (app->current_file != NULL) {
-        GFile *parent = g_file_get_parent(app->current_file);
-        if (parent != NULL) {
-            gchar *path = g_file_get_path(parent);
-            g_object_unref(parent);
-            if (path != NULL) {
-                return path;
-            }
-        }
+        return g_path_get_dirname(app->current_file);
     }
 
     return g_get_current_dir();
@@ -555,7 +548,6 @@ static void on_find_in_files_row_activated(GtkListBox *list_box,
     FindInFilesResult *result =
         g_object_get_data(G_OBJECT(row), "find-in-files-result");
     AppWidgets *app = dialog->app;
-    GFile *file;
     gint reusable_tab_idx;
 
     (void)list_box;
@@ -564,8 +556,7 @@ static void on_find_in_files_row_activated(GtkListBox *list_box,
         return;
     }
 
-    file = g_file_new_for_path(result->path);
-    reusable_tab_idx = find_reusable_tab_for_file(app, file);
+    reusable_tab_idx = find_reusable_tab_for_file(app, result->path);
 
     if (reusable_tab_idx >= 0) {
         if (reusable_tab_idx != app->current_tab_idx) {
@@ -578,7 +569,7 @@ static void on_find_in_files_row_activated(GtkListBox *list_box,
     }
 
     if (reusable_tab_idx < 0) {
-        load_file_into_buffer(app, file);
+        load_file_into_buffer_path(app, result->path);
     }
 
     gtk_editable_set_text(GTK_EDITABLE(app->find_entry), result->needle);
@@ -597,7 +588,6 @@ static void on_find_in_files_row_activated(GtkListBox *list_box,
     }
 
     gtk_window_present(app->window);
-    g_object_unref(file);
 }
 
 static void run_find_in_files_search(FindInFilesDialogData *dialog) {
