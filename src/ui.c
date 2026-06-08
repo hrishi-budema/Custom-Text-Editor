@@ -222,6 +222,7 @@ void activate(GtkApplication *application, gpointer user_data) {
 
     /* ── Key controller ── */
     GtkEventController *key_controller = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(key_controller, GTK_PHASE_CAPTURE);
     gtk_widget_add_controller(window, key_controller);
 
     /* ── Signals ── */
