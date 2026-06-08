@@ -226,9 +226,12 @@ void update_window_title(AppWidgets *app) {
     g_free(file_name);
 }
 
+/* Copy path first, then free the old pointer — avoids use-after-free when
+   path == app->current_file (e.g. Ctrl+S passes app->current_file directly). */
 void set_current_file_path(AppWidgets *app, const gchar *path) {
+    gchar *new_path = (path != NULL && path[0] != '\0') ? g_strdup(path) : NULL;
     g_free(app->current_file);
-    app->current_file = (path != NULL && path[0] != '\0') ? g_strdup(path) : NULL;
+    app->current_file = new_path;
     update_window_title(app);
 }
 
