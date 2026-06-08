@@ -8,7 +8,7 @@
 
 #include <pango/pangocairo.h>
 
-/*  Stats */
+/* Stats */
 
 void update_stats(AppWidgets *app) {
     GtkTextMark *insert = gtk_text_buffer_get_insert(app->buffer);
@@ -108,7 +108,7 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
     g_object_unref(layout);
 }
 
-/* ---- Scroll sync --------------------------------------------------------- */
+/* Scroll sync */
 
 void on_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     (void)adj;
@@ -116,7 +116,7 @@ void on_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     gtk_widget_queue_draw(app->line_number_area);
 }
 
-/* ---- Buffer / cursor callbacks ------------------------------------------- */
+/* Buffer / cursor callbacks */
 
 void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
     (void)buffer;
@@ -139,7 +139,7 @@ void on_cursor_moved(GtkTextBuffer *buffer, GtkTextIter *location,
     update_current_line_highlight(app);
 }
 
-/*  Toolbar button callbacks  */
+/* Toolbar button callbacks */
 
 void on_load_more_clicked(GtkButton *button, gpointer user_data) {
     (void)button;
@@ -206,7 +206,7 @@ void on_case_insensitive_toggled(GtkToggleButton *btn, gpointer user_data) {
                : "Case-sensitive search on.");
 }
 
-/* ---- Drag and drop ------------------------------------------------------- */
+/* Drag and drop */
 
 gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
                           gdouble x, gdouble y, gpointer user_data) {
@@ -226,7 +226,7 @@ gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
     return TRUE;
 }
 
-/* ---- Go to Line ---------------------------------------------------------- */
+/* Go to Line */
 
 typedef struct {
     AppWidgets    *app;
@@ -452,7 +452,7 @@ static gboolean handle_auto_pair(AppWidgets *app, guint keyval) {
     return TRUE;
 }
 
-/*  Keyboard handler */
+/* Keyboard handler */
 
 gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
                          guint keycode, GdkModifierType state,
@@ -533,7 +533,7 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         if (shift)
             show_save_dialog(app, "Save File As");
         else if (app->current_file != NULL)
-            save_buffer_to_file(app, app->current_file);
+            save_buffer_to_file_path(app, app->current_file);
         else
             show_save_dialog(app, "Save File");
         return TRUE;

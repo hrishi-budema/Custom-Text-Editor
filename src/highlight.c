@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* ---- Tag colour table ---------------------------------------------------- */
+/* Tag colour table */
 
 typedef struct {
     const gchar *name;
@@ -20,7 +20,7 @@ static const TagDef TAG_DEFS[] = {
     { NULL, NULL, NULL }
 };
 
-/* ---- Keyword lists ------------------------------------------------------- */
+/* Keyword lists */
 
 static const gchar *C_KEYWORDS[] = {
     "auto", "break", "case", "continue", "default", "do", "else",
@@ -93,7 +93,7 @@ static const gchar *JAVA_TYPES[] = {
     NULL
 };
 
-/* ---- Utilities ----------------------------------------------------------- */
+/* Utilities */
 
 static gboolean is_in_list(const gchar *word, const gchar **list) {
     for (gint i = 0; list[i] != NULL; i++) {
@@ -117,7 +117,7 @@ static void apply_tag_at(AppWidgets *app, const gchar *text,
     gtk_text_buffer_apply_tag_by_name(app->buffer, tag_name, &s, &e);
 }
 
-/* ---- C/C++ tokenizer ----------------------------------------------------- */
+/* C/C++ tokenizer */
 
 static void tokenize_c(AppWidgets *app, const gchar *text, gsize len) {
     gsize i = 0;
@@ -224,7 +224,7 @@ static void tokenize_c(AppWidgets *app, const gchar *text, gsize len) {
     }
 }
 
-/* ---- Python tokenizer ---------------------------------------------------- */
+/* Python tokenizer */
 
 static void tokenize_python(AppWidgets *app, const gchar *text, gsize len) {
     gsize i = 0;
@@ -310,7 +310,7 @@ static void tokenize_python(AppWidgets *app, const gchar *text, gsize len) {
     }
 }
 
-/* ---- JavaScript/TypeScript tokenizer ------------------------------------- */
+/* JavaScript/TypeScript tokenizer */
 
 static void tokenize_js(AppWidgets *app, const gchar *text, gsize len) {
     gsize i = 0;
@@ -393,7 +393,7 @@ static void tokenize_js(AppWidgets *app, const gchar *text, gsize len) {
     }
 }
 
-/* ---- Java tokenizer ------------------------------------------------------ */
+/* Java tokenizer */
 
 static void tokenize_java(AppWidgets *app, const gchar *text, gsize len) {
     gsize i = 0;
@@ -506,7 +506,7 @@ static void tokenize_java(AppWidgets *app, const gchar *text, gsize len) {
     }
 }
 
-/* ---- CSS tokenizer ------------------------------------------------------- */
+/* CSS tokenizer */
 
 static void tokenize_css(AppWidgets *app, const gchar *text, gsize len) {
     gsize i = 0;
@@ -590,7 +590,7 @@ static void tokenize_css(AppWidgets *app, const gchar *text, gsize len) {
     }
 }
 
-/* ---- HTML tokenizer ------------------------------------------------------ */
+/* HTML tokenizer */
 
 static void tokenize_html(AppWidgets *app, const gchar *text, gsize len) {
     gsize i = 0;
@@ -663,7 +663,7 @@ static void tokenize_html(AppWidgets *app, const gchar *text, gsize len) {
     }
 }
 
-/* ---- Shell tokenizer ----------------------------------------------------- */
+/* Shell tokenizer */
 
 static void tokenize_shell(AppWidgets *app, const gchar *text, gsize len) {
     gsize i = 0;
@@ -727,7 +727,7 @@ static void tokenize_shell(AppWidgets *app, const gchar *text, gsize len) {
     }
 }
 
-/* ---- Tag initialisation -------------------------------------------------- */
+/* Tag initialisation */
 
 void highlight_init(AppWidgets *app) {
     app->syntax_highlight = TRUE;
@@ -745,7 +745,7 @@ void highlight_free(AppWidgets *app) {
     highlight_cancel(app);
 }
 
-/* ---- Color update (call after dark/light mode change) -------------------- */
+/* Color update (call after dark/light mode change) */
 
 void highlight_update_colors(AppWidgets *app) {
     GtkTextTagTable *table = gtk_text_buffer_get_tag_table(app->buffer);
@@ -763,13 +763,13 @@ void highlight_update_colors(AppWidgets *app) {
     if (app->syntax_highlight) highlight_apply(app);
 }
 
-/* ---- Language detection -------------------------------------------------- */
+/* Language detection */
 
 void highlight_detect_language(AppWidgets *app) {
     app->highlight_lang = HL_NONE;
     if (app->current_file == NULL) return;
 
-    gchar *name = g_path_get_basename(app->current_file);
+    gchar *name = g_file_get_basename(app->current_file);
     if (name == NULL) return;
 
     const gchar *dot = strrchr(name, '.');
@@ -816,7 +816,7 @@ void highlight_detect_language(AppWidgets *app) {
     g_free(name);
 }
 
-/* ---- Core apply / clear -------------------------------------------------- */
+/* Core apply / clear */
 
 void highlight_clear(AppWidgets *app) {
     GtkTextIter s, e;
@@ -859,7 +859,7 @@ void highlight_apply(AppWidgets *app) {
     g_free(text);
 }
 
-/* ---- Debounced scheduling ------------------------------------------------ */
+/* Debounced scheduling */
 
 static gboolean highlight_idle_cb(gpointer user_data) {
     AppWidgets *app = user_data;
@@ -883,7 +883,7 @@ void highlight_cancel(AppWidgets *app) {
     }
 }
 
-/* ---- Feature toggle ------------------------------------------------------ */
+/* Feature toggle */
 
 void toggle_syntax_highlight(AppWidgets *app, gboolean active) {
     app->syntax_highlight = active;

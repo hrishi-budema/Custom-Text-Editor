@@ -3,7 +3,7 @@
 #include "highlight.h"
 #include "search.h"
 
-/* ---- Popover dismiss helper ---------------------------------------------- */
+/* Popover dismiss helper */
 
 static void popdown_menu_popover(GtkButton *button) {
     GtkWidget *popover =
@@ -12,7 +12,7 @@ static void popdown_menu_popover(GtkButton *button) {
         gtk_popover_popdown(GTK_POPOVER(popover));
 }
 
-/* ---- Menu item callbacks ------------------------------------------------- */
+/* Menu item callbacks */
 
 static void on_menu_open_clicked(GtkButton *button, gpointer user_data) {
     popdown_menu_popover(button);
@@ -64,7 +64,7 @@ static void on_menu_find_in_files_clicked(GtkButton *button, gpointer user_data)
     open_find_in_files_dialog(user_data);
 }
 
-/* ---- Toggle callbacks ---------------------------------------------------- */
+/* Toggle callbacks */
 
 static void on_word_wrap_toggled(GtkCheckButton *check, gpointer user_data) {
     toggle_word_wrap(user_data, gtk_check_button_get_active(check));
@@ -97,7 +97,7 @@ static void on_auto_save_toggled(GtkCheckButton *check, gpointer user_data) {
     autosave_set_enabled(user_data, gtk_check_button_get_active(check));
 }
 
-/* ---- Widget factories ---------------------------------------------------- */
+/* Widget factories */
 
 static GtkWidget *make_section_label(const gchar *text, GtkWidget *popover) {
     GtkWidget *lbl = gtk_label_new(text);
@@ -124,7 +124,7 @@ static void append_row2(GtkWidget *parent_box, GtkWidget *a, GtkWidget *b) {
     gtk_box_append(GTK_BOX(parent_box), row);
 }
 
-/* ---- build_hamburger_menu ------------------------------------------------ */
+/* build_hamburger_menu */
 
 GtkWidget *build_hamburger_menu(AppWidgets *app) {
     /* ── Button ── */

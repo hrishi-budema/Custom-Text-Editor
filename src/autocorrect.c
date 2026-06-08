@@ -18,7 +18,7 @@ typedef struct {
 } AutocorrectEntry;
 
 static const AutocorrectEntry corrections[] = {
-    /* ---- transposition / finger-swap typos ---- */
+    /* transposition / finger-swap typos */
     { "teh",           "the"            },
     { "hte",           "the"            },
     { "adn",           "and"            },
@@ -98,7 +98,7 @@ static const AutocorrectEntry corrections[] = {
     { "yeras",         "years"          },
     { "yaers",         "years"          },
 
-    /* ---- classic spelling mistakes ---- */
+    /* classic spelling mistakes */
     { "thier",         "their"          },
     { "freind",        "friend"         },
     { "frined",        "friend"         },

@@ -28,7 +28,7 @@ void update_dynamic_css(AppWidgets *app) {
     g_free(css);
 }
 
-/*  Auto-save  */
+/* Auto-save */
 
 #define AUTO_SAVE_INTERVAL_SECS 30
 
@@ -109,7 +109,7 @@ void features_free(AppWidgets *app) {
     }
 }
 
-/*  Zoom */
+/* Zoom */
 
 void apply_zoom(AppWidgets *app, gint delta) {
     app->font_size = CLAMP(app->font_size + delta, 6, 72);
@@ -213,7 +213,7 @@ void toggle_dark_mode(AppWidgets *app, gboolean active) {
     gtk_widget_queue_draw(app->line_number_area);
 }
 
-/*  Word wrap*/
+/* Word wrap */
 
 void toggle_word_wrap(AppWidgets *app, gboolean active) {
     app->word_wrap = active;
@@ -221,7 +221,7 @@ void toggle_word_wrap(AppWidgets *app, gboolean active) {
         active ? GTK_WRAP_WORD_CHAR : GTK_WRAP_NONE);
 }
 
-/* Read-only*/
+/* Read-only */
 
 void toggle_read_only(AppWidgets *app, gboolean active) {
     app->read_only = active;
@@ -263,7 +263,7 @@ void update_current_line_highlight(AppWidgets *app) {
                                &line_start, &line_end);
 }
 
-/* Recent files  */
+/* Recent files */
 
 static gchar *get_recent_files_path(void) {
     return g_build_filename(g_get_user_cache_dir(),
