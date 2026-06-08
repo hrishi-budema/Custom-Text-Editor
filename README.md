@@ -124,7 +124,7 @@ Requires CMake ≥ 3.16 and GTK4 reachable via `pkg-config`.
 brew install gtk4 pkg-config cmake
 ```
 
-Then, from the directory that contains `CMakeLists.txt`:
+Then, from the **project root** (the folder that contains `src/` and the top-level `CMakeLists.txt`):
 
 ```bash
 mkdir -p build && cd build
@@ -135,7 +135,7 @@ make
 
 ### Linux / WSL
 
-From the directory that contains `CMakeLists.txt`:
+From the **project root** (the folder that contains `src/` and the top-level `CMakeLists.txt`):
 
 ```bash
 mkdir -p build && cd build
@@ -146,7 +146,7 @@ make
 
 ### Windows (MSYS2 / MinGW)
 
-From the directory that contains `CMakeLists.txt`:
+From the **project root** (the folder that contains `src/` and the top-level `CMakeLists.txt`):
 
 ```bash
 mkdir build && cd build
@@ -154,6 +154,8 @@ cmake ..
 make
 ./custom_text_editor.exe
 ```
+
+> **Not sure where the project root is?** Run `find ~ -name CMakeLists.txt 2>/dev/null` and use the path that is *not* inside `src/`.
 
 ## Large Files
 
