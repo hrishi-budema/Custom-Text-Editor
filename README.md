@@ -122,7 +122,11 @@ Requires CMake ≥ 3.16 and GTK4 reachable via `pkg-config`.
 
 ```bash
 brew install gtk4 pkg-config cmake
-cd custom-text-editor
+```
+
+Then, from the directory that contains `CMakeLists.txt`:
+
+```bash
 mkdir -p build && cd build
 cmake ..
 make
@@ -131,8 +135,9 @@ make
 
 ### Linux / WSL
 
+From the directory that contains `CMakeLists.txt`:
+
 ```bash
-cd custom-text-editor
 mkdir -p build && cd build
 cmake ..
 make
@@ -141,8 +146,9 @@ make
 
 ### Windows (MSYS2 / MinGW)
 
+From the directory that contains `CMakeLists.txt`:
+
 ```bash
-cd custom-text-editor
 mkdir build && cd build
 cmake ..
 make
