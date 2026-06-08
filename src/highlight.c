@@ -769,7 +769,7 @@ void highlight_detect_language(AppWidgets *app) {
     app->highlight_lang = HL_NONE;
     if (app->current_file == NULL) return;
 
-    gchar *name = g_file_get_basename(app->current_file);
+    gchar *name = g_path_get_basename(app->current_file);
     if (name == NULL) return;
 
     const gchar *dot = strrchr(name, '.');

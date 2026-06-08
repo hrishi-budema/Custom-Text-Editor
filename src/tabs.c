@@ -8,7 +8,7 @@
 
 #include <pango/pangocairo.h>
 
-/* ── Internal helpers ──────────────────────────────────────────────────────── */
+/* Internal helpers */
 
 /* Copy live app convenience fields → TabData (called before switching away). */
 static void tab_save(TabData *t, AppWidgets *app) {
@@ -95,7 +95,7 @@ static void on_tab_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     gtk_widget_queue_draw(GTK_WIDGET(user_data));
 }
 
-/* ── Tab header: close button ──────────────────────────────────────────────── */
+/* Tab header: close button */
 
 static void on_tab_close_clicked(GtkButton *button, gpointer user_data) {
     AppWidgets *app   = user_data;
@@ -110,7 +110,7 @@ static void on_tab_close_clicked(GtkButton *button, gpointer user_data) {
     }
 }
 
-/* ── Notebook switch-page handler ──────────────────────────────────────────── */
+/* Notebook switch-page handler */
 
 void on_notebook_switch_page(GtkNotebook *nb, GtkWidget *page,
                               guint page_num, gpointer user_data) {
@@ -119,7 +119,7 @@ void on_notebook_switch_page(GtkNotebook *nb, GtkWidget *page,
     tab_switch(user_data, (gint)page_num);
 }
 
-/* ── tab_update_label ──────────────────────────────────────────────────────── */
+/* tab_update_label */
 
 void tab_update_label(AppWidgets *app) {
     gint idx = app->current_tab_idx;
@@ -143,7 +143,7 @@ void tab_update_label(AppWidgets *app) {
     g_free(base);
 }
 
-/* ── Inline rename helpers ─────────────────────────────────────────────────── */
+/* Inline rename helpers */
 
 /* Commit whatever is currently in the rename entry. */
 static void tab_rename_confirm(TabCtx *ctx) {
@@ -268,7 +268,7 @@ TabData *tab_new(AppWidgets *app) {
         tab_save(old, app);
     }
 
-    /* ── Editor widgets ── */
+    /* Editor widgets */
     GtkWidget *line_number_area = gtk_drawing_area_new();
     gtk_widget_add_css_class(line_number_area, "line-numbers");
     gtk_widget_set_size_request(line_number_area, 52, -1);
@@ -294,7 +294,7 @@ TabData *tab_new(AppWidgets *app) {
     gtk_box_append(GTK_BOX(editor_area), line_number_area);
     gtk_box_append(GTK_BOX(editor_area), scroller);
 
-    /* ── Buffer & tags ── */
+    /* Buffer & tags */
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(text_view));
 
     GtkTextTag *current_line_tag =
@@ -305,7 +305,7 @@ TabData *tab_new(AppWidgets *app) {
                                     "background", "#FFFF00",
                                     "foreground", "#000000", NULL);
 
-    /* ── Build TabData ── */
+    /* Build TabData */
     TabData *t = g_new0(TabData, 1);
     t->editor_area         = editor_area;
     t->text_view           = text_view;
@@ -320,13 +320,13 @@ TabData *tab_new(AppWidgets *app) {
     t->highlight_lang      = 0; /* HL_NONE */
     t->is_modified         = FALSE;
 
-    /* ── Per-tab rename context (shared across all rename callbacks) ── */
+    /* Per-tab rename context (shared across all rename callbacks) */
     TabCtx *ctx = g_new(TabCtx, 1);
     ctx->app     = app;
     ctx->t       = t;
     t->rename_ctx = ctx;
 
-    /* ── Tab header widgets ── */
+    /* Tab header widgets */
     GtkWidget *tab_box   = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     GtkWidget *tab_lbl   = gtk_label_new("Untitled");
     GtkWidget *tab_entry = gtk_entry_new();
@@ -354,7 +354,7 @@ TabData *tab_new(AppWidgets *app) {
     t->tab_label_widget = tab_lbl;
     t->tab_entry        = tab_entry;
 
-    /* ── Rename entry signals ── */
+    /* Rename entry signals */
     g_signal_connect(tab_entry, "activate",
                      G_CALLBACK(on_tab_entry_activate), ctx);
 
@@ -368,7 +368,7 @@ TabData *tab_new(AppWidgets *app) {
                      G_CALLBACK(on_tab_entry_focus_lost), ctx);
     gtk_widget_add_controller(tab_entry, entry_focus);
 
-    /* ── Double-click gesture on the tab label to start rename ── */
+    /* Double-click gesture on the tab label to start rename */
     GtkGesture *dbl_click = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(dbl_click), 1);
     g_signal_connect(dbl_click, "pressed",
@@ -376,19 +376,19 @@ TabData *tab_new(AppWidgets *app) {
     gtk_widget_add_controller(tab_lbl, GTK_EVENT_CONTROLLER(dbl_click));
     gtk_widget_set_tooltip_text(tab_lbl, "Double-click to rename");
 
-    /* ── Register in tabs array and load into app ── */
+    /* Register in tabs array and load into app */
     app->current_tab_idx = (gint)app->tabs->len;
     g_ptr_array_add(app->tabs, t);
     tab_load(app, t);
 
-    /* ── Per-buffer init (needs app->buffer set) ── */
+    /* Per-buffer init (needs app->buffer set) */
     highlight_init(app);
 
-    /* ── Gutter draw func ── */
+    /* Gutter draw func */
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(line_number_area),
                                     draw_line_numbers, app, NULL);
 
-    /* ── Per-tab scroll → gutter (stores the widget directly, not app) ── */
+    /* Per-tab scroll → gutter (stores the widget directly, not app) */
     GtkAdjustment *vadj =
         gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(text_view));
     g_signal_connect(vadj, "value-changed",
@@ -448,11 +448,9 @@ void tab_switch(AppWidgets *app, gint idx) {
 static void tab_free_doc(TabData *t) {
     if (t->highlight_idle_id)   g_source_remove(t->highlight_idle_id);
     if (t->autocorrect_idle_id) g_source_remove(t->autocorrect_idle_id);
-    if (t->lazy_stream) {
-        fclose(t->lazy_stream);
-    }
-    g_free(t->current_file);
-    g_free(t->pending_recent_file);
+    if (t->lazy_stream)         fclose(t->lazy_stream);
+    if (t->current_file)        g_free(t->current_file);
+    if (t->pending_recent_file) g_free(t->pending_recent_file);
     if (t->piece_table)         piece_table_free(t->piece_table);
     if (t->rendered_text_cache) g_string_free(t->rendered_text_cache, TRUE);
     if (t->history)             history_free(t->history);
@@ -522,7 +520,7 @@ void tab_close(AppWidgets *app, gint idx) {
     }
 }
 
-/* ── tabs_cleanup ──────────────────────────────────────────────────────────── */
+/* tabs_cleanup */
 
 void tabs_cleanup(AppWidgets *app) {
     if (!app->tabs) return;
