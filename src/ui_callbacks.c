@@ -8,7 +8,7 @@
 
 #include <pango/pangocairo.h>
 
-/* Stats */
+/*  Stats */
 
 void update_stats(AppWidgets *app) {
     GtkTextMark *insert = gtk_text_buffer_get_insert(app->buffer);
@@ -43,7 +43,7 @@ void update_stats(AppWidgets *app) {
     g_free(stats);
 }
 
-/* Line-number gutter*/
+/* Line-number gutter */
 
 void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
                        int width, int height, gpointer user_data) {
@@ -108,7 +108,7 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
     g_object_unref(layout);
 }
 
-/*Scroll sync  */
+/* ---- Scroll sync --------------------------------------------------------- */
 
 void on_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     (void)adj;
@@ -116,7 +116,7 @@ void on_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     gtk_widget_queue_draw(app->line_number_area);
 }
 
-/* Buffer / cursor callbacks */
+/* ---- Buffer / cursor callbacks ------------------------------------------- */
 
 void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
     (void)buffer;
@@ -139,7 +139,7 @@ void on_cursor_moved(GtkTextBuffer *buffer, GtkTextIter *location,
     update_current_line_highlight(app);
 }
 
-/* Toolbar button callbacks  */
+/*  Toolbar button callbacks  */
 
 void on_load_more_clicked(GtkButton *button, gpointer user_data) {
     (void)button;
@@ -206,7 +206,7 @@ void on_case_insensitive_toggled(GtkToggleButton *btn, gpointer user_data) {
                : "Case-sensitive search on.");
 }
 
-/*Drag and drop */
+/* ---- Drag and drop ------------------------------------------------------- */
 
 gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
                           gdouble x, gdouble y, gpointer user_data) {
@@ -226,7 +226,7 @@ gboolean on_file_dropped(GtkDropTarget *target, const GValue *value,
     return TRUE;
 }
 
-/* Go to Line*/
+/* ---- Go to Line ---------------------------------------------------------- */
 
 typedef struct {
     AppWidgets    *app;
@@ -314,7 +314,145 @@ void goto_line_dialog(AppWidgets *app) {
     gtk_window_present(GTK_WINDOW(dialog));
 }
 
-/*Keyboard handler */
+/* Auto-close brackets / quotes */
+
+typedef struct {
+    guint    open_key;
+    guint    close_key;
+    gunichar open_ch;
+    gunichar close_ch;
+} Pair;
+
+static const Pair AUTO_PAIRS[] = {
+    { GDK_KEY_parenleft,   GDK_KEY_parenright,   '(', ')' },
+    { GDK_KEY_bracketleft, GDK_KEY_bracketright, '[', ']' },
+    { GDK_KEY_braceleft,   GDK_KEY_braceright,   '{', '}' },
+    { GDK_KEY_quotedbl,    GDK_KEY_quotedbl,      '"', '"' },
+    { GDK_KEY_apostrophe,  GDK_KEY_apostrophe,   '\'','\''},
+    { GDK_KEY_grave,       GDK_KEY_grave,         '`', '`' },
+};
+static const gint N_AUTO_PAIRS = (gint)(sizeof(AUTO_PAIRS) / sizeof(AUTO_PAIRS[0]));
+
+/*
+ * Returns TRUE and consumes the key if auto-pairing logic handled it.
+ *
+ * Rules:
+ *  - Opening key + text selected  → wrap the selection in open+close
+ *  - Opening key + no selection   → insert open+close, cursor between them
+ *  - Closing key, next char = close (non-symmetric) → skip over it
+ *  - Symmetric pair key, next char = same char → skip over it
+ *  - Backspace between a matching pair → delete both characters
+ */
+static gboolean handle_auto_pair(AppWidgets *app, guint keyval) {
+    if (app->read_only) return FALSE;
+    if (!gtk_widget_has_focus(app->text_view)) return FALSE;
+
+    /* ── Backspace: delete both chars if cursor sits between a pair ── */
+    if (keyval == GDK_KEY_BackSpace) {
+        GtkTextIter sel_start, sel_end;
+        if (gtk_text_buffer_get_selection_bounds(app->buffer, &sel_start, &sel_end))
+            return FALSE; /* let default delete the selection */
+
+        GtkTextMark *ins = gtk_text_buffer_get_insert(app->buffer);
+        GtkTextIter  cur;
+        gtk_text_buffer_get_iter_at_mark(app->buffer, &cur, ins);
+        if (gtk_text_iter_is_start(&cur) || gtk_text_iter_is_end(&cur))
+            return FALSE;
+
+        GtkTextIter prev = cur;
+        gtk_text_iter_backward_char(&prev);
+        gunichar prev_ch = gtk_text_iter_get_char(&prev);
+        gunichar next_ch = gtk_text_iter_get_char(&cur);
+
+        for (gint i = 0; i < N_AUTO_PAIRS; i++) {
+            if (prev_ch == AUTO_PAIRS[i].open_ch &&
+                next_ch == AUTO_PAIRS[i].close_ch) {
+                GtkTextIter after = cur;
+                gtk_text_iter_forward_char(&after);
+                gtk_text_buffer_begin_user_action(app->buffer);
+                gtk_text_buffer_delete(app->buffer, &prev, &after);
+                gtk_text_buffer_end_user_action(app->buffer);
+                return TRUE;
+            }
+        }
+        return FALSE;
+    }
+
+    /* ── Find a matching pair for this keyval ── */
+    const Pair *p    = NULL;
+    gboolean is_open = FALSE;
+
+    for (gint i = 0; i < N_AUTO_PAIRS; i++) {
+        if (keyval == AUTO_PAIRS[i].open_key)  { p = &AUTO_PAIRS[i]; is_open = TRUE;  break; }
+        if (keyval == AUTO_PAIRS[i].close_key) { p = &AUTO_PAIRS[i]; is_open = FALSE; break; }
+    }
+    if (!p) return FALSE;
+
+    GtkTextMark *ins = gtk_text_buffer_get_insert(app->buffer);
+    GtkTextIter  cur;
+    gtk_text_buffer_get_iter_at_mark(app->buffer, &cur, ins);
+
+    /* ── Closing key (or symmetric pair key when next char already matches):
+          skip over the existing close character instead of inserting a new one ── */
+    if (!is_open ||
+        (p->open_ch == p->close_ch && !gtk_text_iter_is_end(&cur) &&
+         gtk_text_iter_get_char(&cur) == p->close_ch)) {
+        if (!gtk_text_iter_is_end(&cur) &&
+            gtk_text_iter_get_char(&cur) == p->close_ch) {
+            GtkTextIter after = cur;
+            gtk_text_iter_forward_char(&after);
+            gtk_text_buffer_place_cursor(app->buffer, &after);
+            return TRUE;
+        }
+        if (!is_open) return FALSE; /* no matching close ahead — insert normally */
+    }
+
+    /* ── Opening key: wrap selection or insert pair ── */
+    gchar open_str[8]  = {0};
+    gchar close_str[8] = {0};
+    g_unichar_to_utf8(p->open_ch,  open_str);
+    g_unichar_to_utf8(p->close_ch, close_str);
+
+    GtkTextIter sel_start, sel_end;
+    if (gtk_text_buffer_get_selection_bounds(app->buffer, &sel_start, &sel_end)) {
+        /* Wrap the selected text: open … selection … close */
+        gchar *selected      = gtk_text_buffer_get_text(
+            app->buffer, &sel_start, &sel_end, FALSE);
+        gint   offset_start  = gtk_text_iter_get_offset(&sel_start);
+        gint   sel_len       = (gint)g_utf8_strlen(selected, -1);
+
+        gtk_text_buffer_begin_user_action(app->buffer);
+        gtk_text_buffer_delete(app->buffer, &sel_start, &sel_end);
+
+        GtkTextIter pos;
+        gtk_text_buffer_get_iter_at_offset(app->buffer, &pos, offset_start);
+        gtk_text_buffer_insert(app->buffer, &pos, open_str,  -1);
+        gtk_text_buffer_insert(app->buffer, &pos, selected,  -1);
+        gtk_text_buffer_insert(app->buffer, &pos, close_str, -1);
+
+        /* Re-select the wrapped content (between the two inserted chars) */
+        GtkTextIter new_start, new_end;
+        gtk_text_buffer_get_iter_at_offset(app->buffer, &new_start, offset_start + 1);
+        gtk_text_buffer_get_iter_at_offset(app->buffer, &new_end,   offset_start + 1 + sel_len);
+        gtk_text_buffer_select_range(app->buffer, &new_start, &new_end);
+        gtk_text_buffer_end_user_action(app->buffer);
+        g_free(selected);
+        return TRUE;
+    }
+
+    /* No selection: insert open+close and place cursor between them */
+    gint offset = gtk_text_iter_get_offset(&cur);
+    gtk_text_buffer_begin_user_action(app->buffer);
+    gtk_text_buffer_insert(app->buffer, &cur, open_str,  -1);
+    gtk_text_buffer_insert(app->buffer, &cur, close_str, -1);
+    GtkTextIter between;
+    gtk_text_buffer_get_iter_at_offset(app->buffer, &between, offset + 1);
+    gtk_text_buffer_place_cursor(app->buffer, &between);
+    gtk_text_buffer_end_user_action(app->buffer);
+    return TRUE;
+}
+
+/*  Keyboard handler */
 
 gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
                          guint keycode, GdkModifierType state,
@@ -334,6 +472,9 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         }
         return FALSE;
     }
+
+    /* ── Auto-close brackets/quotes (disabled when Ctrl is held) ── */
+    if (!ctrl && handle_auto_pair(app, keyval)) return TRUE;
 
     /* ── Auto-indent: Enter key ── */
     if (!ctrl && !shift &&
@@ -369,7 +510,7 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         return FALSE;
     }
 
-    /* F2 — rename current tab (no modifier needed) */
+    /* ── F2: rename current tab ── */
     if (keyval == GDK_KEY_F2) {
         tab_rename_start(app);
         return TRUE;
@@ -392,7 +533,7 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         if (shift)
             show_save_dialog(app, "Save File As");
         else if (app->current_file != NULL)
-            save_buffer_to_file_path(app, app->current_file);
+            save_buffer_to_file(app, app->current_file);
         else
             show_save_dialog(app, "Save File");
         return TRUE;
@@ -402,19 +543,14 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
     case GDK_KEY_y:
         perform_redo(app);    return TRUE;
     case GDK_KEY_f:
-        if (shift) {
-            open_find_in_files_dialog(app);
-        } else {
-            gtk_search_bar_set_search_mode(GTK_SEARCH_BAR(app->find_bar), TRUE);
-            gtk_widget_grab_focus(GTK_WIDGET(app->find_entry));
-        }
+        gtk_search_bar_set_search_mode(GTK_SEARCH_BAR(app->find_bar), TRUE);
+        gtk_widget_grab_focus(GTK_WIDGET(app->find_entry));
         return TRUE;
     case GDK_KEY_g:
         if (shift) search_find_prev(app); else search_find_next(app);
         return TRUE;
     case GDK_KEY_l:
         goto_line_dialog(app);   return TRUE;
-
     case GDK_KEY_equal:
     case GDK_KEY_plus:
         apply_zoom(app, +1);     return TRUE;
