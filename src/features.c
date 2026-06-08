@@ -6,7 +6,7 @@
 
 #define RECENT_MAX 10
 
-/* ---- Dynamic CSS (font + dark/light colours) ----------------------------- */
+/* Dynamic CSS (font + dark/light colours) */
 
 void update_dynamic_css(AppWidgets *app) {
     const gchar *tv_bg  = app->dark_mode ? "#1e1e1e" : "#ffffff";
@@ -28,31 +28,7 @@ void update_dynamic_css(AppWidgets *app) {
     g_free(css);
 }
 
-/* ---- Init / free --------------------------------------------------------- */
-
-void features_init(AppWidgets *app) {
-    app->font_size        = 11;
-    app->font_family      = g_strdup("Monospace");
-    app->dark_mode        = FALSE;
-    app->word_wrap        = FALSE;
-    app->highlight_line   = FALSE;
-    app->read_only        = FALSE;
-    app->recent_files     = g_ptr_array_new_with_free_func(g_free);
-    app->auto_save_enabled  = TRUE;
-    app->auto_save_timer_id =
-        g_timeout_add_seconds(AUTO_SAVE_INTERVAL_SECS, autosave_tick, app);
-
-    app->font_provider = gtk_css_provider_new();
-    gtk_style_context_add_provider_for_display(
-        gdk_display_get_default(),
-        GTK_STYLE_PROVIDER(app->font_provider),
-        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
-
-    update_dynamic_css(app);
-    load_recent_files(app);
-}
-
-/* ---- Auto-save ----------------------------------------------------------- */
+/*  Auto-save  */
 
 #define AUTO_SAVE_INTERVAL_SECS 30
 
@@ -83,6 +59,30 @@ void autosave_set_enabled(AppWidgets *app, gboolean enabled) {
     set_status(app, "Auto-save on (every 30 s).");
 }
 
+/* Init / free */
+
+void features_init(AppWidgets *app) {
+    app->font_size        = 11;
+    app->font_family      = g_strdup("Monospace");
+    app->dark_mode        = FALSE;
+    app->word_wrap        = FALSE;
+    app->highlight_line   = FALSE;
+    app->read_only        = FALSE;
+    app->recent_files     = g_ptr_array_new_with_free_func(g_free);
+    app->auto_save_enabled  = TRUE;
+    app->auto_save_timer_id =
+        g_timeout_add_seconds(AUTO_SAVE_INTERVAL_SECS, autosave_tick, app);
+
+    app->font_provider = gtk_css_provider_new();
+    gtk_style_context_add_provider_for_display(
+        gdk_display_get_default(),
+        GTK_STYLE_PROVIDER(app->font_provider),
+        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+
+    update_dynamic_css(app);
+    load_recent_files(app);
+}
+
 void features_free(AppWidgets *app) {
     if (app->font_provider != NULL) {
         gtk_style_context_remove_provider_for_display(
@@ -109,14 +109,14 @@ void features_free(AppWidgets *app) {
     }
 }
 
-/* ---- Zoom ---------------------------------------------------------------- */
+/*  Zoom */
 
 void apply_zoom(AppWidgets *app, gint delta) {
     app->font_size = CLAMP(app->font_size + delta, 6, 72);
     update_dynamic_css(app);
 }
 
-/* ---- Font picker --------------------------------------------------------- */
+/* Font picker */
 
 #if GTK_CHECK_VERSION(4, 10, 0)
 
@@ -193,7 +193,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 #endif
 
-/* ---- Dark mode ----------------------------------------------------------- */
+/* Dark mode */
 
 void toggle_dark_mode(AppWidgets *app, gboolean active) {
     app->dark_mode = active;
@@ -213,7 +213,7 @@ void toggle_dark_mode(AppWidgets *app, gboolean active) {
     gtk_widget_queue_draw(app->line_number_area);
 }
 
-/* ---- Word wrap ----------------------------------------------------------- */
+/*  Word wrap*/
 
 void toggle_word_wrap(AppWidgets *app, gboolean active) {
     app->word_wrap = active;
@@ -221,7 +221,7 @@ void toggle_word_wrap(AppWidgets *app, gboolean active) {
         active ? GTK_WRAP_WORD_CHAR : GTK_WRAP_NONE);
 }
 
-/* ---- Read-only ----------------------------------------------------------- */
+/* Read-only*/
 
 void toggle_read_only(AppWidgets *app, gboolean active) {
     app->read_only = active;
@@ -230,7 +230,7 @@ void toggle_read_only(AppWidgets *app, gboolean active) {
     set_status(app, active ? "Read-only mode on." : "Read-only mode off.");
 }
 
-/* ---- Highlight current line ---------------------------------------------- */
+/* Highlight current line */
 
 void toggle_highlight_line(AppWidgets *app, gboolean active) {
     app->highlight_line = active;
@@ -263,7 +263,7 @@ void update_current_line_highlight(AppWidgets *app) {
                                &line_start, &line_end);
 }
 
-/* ---- Recent files -------------------------------------------------------- */
+/* Recent files  */
 
 static gchar *get_recent_files_path(void) {
     return g_build_filename(g_get_user_cache_dir(),
@@ -382,7 +382,7 @@ void rebuild_recent_files_menu(AppWidgets *app) {
     }
 }
 
-/* ---- Print --------------------------------------------------------------- */
+/* Print */
 
 typedef struct {
     gchar **lines;
