@@ -1,7 +1,3 @@
-/**
- * @file features.h
- * @brief UI feature toggles such as theme, font, zoom, recents, and printing.
- */
 #ifndef FEATURES_H
 #define FEATURES_H
 
@@ -21,5 +17,7 @@ void add_recent_file(AppWidgets *app, const gchar *path);
 void load_recent_files(AppWidgets *app);
 void rebuild_recent_files_menu(AppWidgets *app);
 void print_document(AppWidgets *app);
+
+void autosave_set_enabled(AppWidgets *app, gboolean enabled);
 
 #endif

@@ -93,6 +93,10 @@ static void on_syntax_highlight_toggled(GtkCheckButton *check, gpointer user_dat
     toggle_syntax_highlight(user_data, gtk_check_button_get_active(check));
 }
 
+static void on_auto_save_toggled(GtkCheckButton *check, gpointer user_data) {
+    autosave_set_enabled(user_data, gtk_check_button_get_active(check));
+}
+
 /* ---- Widget factories ---------------------------------------------------- */
 
 static GtkWidget *make_section_label(const gchar *text, GtkWidget *popover) {
@@ -206,11 +210,16 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     GtkWidget *find_in_files_btn = make_item_button("Find in Files…", menu_popover);
     GtkWidget *autocorrect_check = gtk_check_button_new_with_label("Autocorrect");
     GtkWidget *read_only_check   = gtk_check_button_new_with_label("Read Only");
+    GtkWidget *auto_save_check   = gtk_check_button_new_with_label("Auto-save");
     GtkWidget *find_in_files_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_hexpand(find_in_files_btn, TRUE);
     gtk_box_append(GTK_BOX(find_in_files_row), find_in_files_btn);
     gtk_box_append(GTK_BOX(menu_box), find_in_files_row);
     append_row2(menu_box, autocorrect_check, read_only_check);
+    GtkWidget *auto_save_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_hexpand(auto_save_check, TRUE);
+    gtk_box_append(GTK_BOX(auto_save_row), auto_save_check);
+    gtk_box_append(GTK_BOX(menu_box), auto_save_row);
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
 
@@ -230,6 +239,7 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     gtk_check_button_set_active(GTK_CHECK_BUTTON(syntax_check),      TRUE);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(dark_mode_check),   FALSE);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(read_only_check),   FALSE);
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(auto_save_check),   TRUE);
 
     /* ── Connect all signals ── */
     g_signal_connect(open_btn,         "clicked", G_CALLBACK(on_menu_open_clicked),      app);
@@ -238,9 +248,9 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     g_signal_connect(font_btn,         "clicked", G_CALLBACK(on_menu_font_clicked),      app);
     g_signal_connect(zoom_in_btn,      "clicked", G_CALLBACK(on_menu_zoom_in_clicked),   app);
     g_signal_connect(zoom_out_btn,     "clicked", G_CALLBACK(on_menu_zoom_out_clicked),  app);
-    g_signal_connect(goto_btn,         "clicked", G_CALLBACK(on_menu_goto_clicked),      app);
-    g_signal_connect(find_in_files_btn,"clicked", G_CALLBACK(on_menu_find_in_files_clicked), app);
-    g_signal_connect(quit_btn,         "clicked", G_CALLBACK(on_menu_quit_clicked),      app);
+    g_signal_connect(goto_btn,          "clicked", G_CALLBACK(on_menu_goto_clicked),           app);
+    g_signal_connect(find_in_files_btn, "clicked", G_CALLBACK(on_menu_find_in_files_clicked), app);
+    g_signal_connect(quit_btn,          "clicked", G_CALLBACK(on_menu_quit_clicked),           app);
 
     g_signal_connect(word_wrap_check,    "toggled", G_CALLBACK(on_word_wrap_toggled),        app);
     g_signal_connect(dark_mode_check,    "toggled", G_CALLBACK(on_dark_mode_toggled),        app);
@@ -248,6 +258,7 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     g_signal_connect(syntax_check,       "toggled", G_CALLBACK(on_syntax_highlight_toggled), app);
     g_signal_connect(autocorrect_check,  "toggled", G_CALLBACK(on_autocorrect_toggled),      app);
     g_signal_connect(read_only_check,    "toggled", G_CALLBACK(on_read_only_toggled),        app);
+    g_signal_connect(auto_save_check,    "toggled", G_CALLBACK(on_auto_save_toggled),        app);
 
     return menu_button;
 }

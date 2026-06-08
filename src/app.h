@@ -86,6 +86,8 @@ typedef struct {
     guint             highlight_idle_id;
     guint             autocorrect_idle_id;
     gpointer          autocorrect_pending;
+    gboolean          auto_save_enabled;
+    guint             auto_save_timer_id;
 } AppWidgets;
 
 void free_app_widgets(gpointer data);
