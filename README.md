@@ -1,114 +1,90 @@
 # Custom Text Editor
 
-A lightweight GUI text editor written in C with GTK4, built around a piece-table data structure for efficient editing of large files.
-
-## Scope Adjustment
-
-Based on TA feedback, the project scope was reduced to a single GTK4 interface.
-The following ideas from the original proposal are intentionally deferred and are
-not part of the current implementation:
-
-- an `ncurses` terminal interface
-- syntax highlighting
-- simultaneous editing across terminal and GUI interfaces
-
-## Final Scope
-
-This project focuses on a single GTK4 interface for editing plain text files.
+A native GTK4 desktop text editor written in C, built around a piece-table document model with lazy chunk-based file loading, multi-tab editing, and a broad set of editor amenities.
 
 ## Features
 
 ### File Management
-- `New`, `Open`, `Save`, `Save As`, and `Quit` actions
-- File picker dialogs for opening and saving files
-- Unsaved-change protection before replacing or closing the current document
+- **New / Open / Save / Save As / Quit** via toolbar buttons and keyboard shortcuts
+- Native file-picker dialogs for open and save
+- Unsaved-change protection before closing or replacing the current document
+- **Drag-and-drop** — drop a file anywhere on the window to open it
+- **Recent files** — last 10 files stored in `~/.cache/custom-text-editor/recent.txt`; reopening respects unsaved-change protection
+
+### Multi-Tab Editing
+- **Ctrl+T** — new tab; **Ctrl+W** — close tab; click **×** on any tab header
+- **Tab rename** — double-click a tab label or press **F2**; Enter confirms, Escape cancels
+- Each tab maintains its own document, history, lazy-load stream, and syntax highlighting state
+- Switching tabs saves and restores all per-document state instantly
 
 ### Editing Model
-- **Piece table** data structure backing all edits — insertions and deletions never copy the full document
-- **Lazy loading** for large files — opens the first chunk and lets you append more with `Load More`
-- Linux/WSL/macOS file-size and RAM-aware status messages via `stat`, `sysinfo`, `/proc`, and `sysconf`
+- **Piece table** data structure — insertions and deletions never copy the full document
+- **Lazy loading** — opens the first 200-line chunk and appends more on demand via the Load More button
+- **Auto-close brackets / quotes** — typing `(`, `[`, `{`, `"`, `'`, or `` ` `` inserts the matching close character and positions the cursor between them; wraps selected text when a selection is active; skips over an existing close character rather than inserting a duplicate; Backspace between a matched pair deletes both
+- **Auto-indent** — Enter copies the leading whitespace of the current line
+- **Undo / Redo** — Ctrl+Z / Ctrl+Shift+Z; per-tab history; 500-entry cap
 
-### Undo / Redo
-- Full undo and redo with a 500-entry history per session
-- History stored as byte-level diffs (offset, deleted bytes, inserted text)
-- Undo collapses autocorrect replacements into a single step
+### Auto-Save
+- Saves automatically every 30 seconds when the document has a file path and unsaved changes
+- Toggle on/off from **☰ → Auto-Save**; status shown in the status bar
 
 ### Find & Replace
 - Collapsible search bar (Ctrl+F) with yellow highlights on all matches
-- Step forward (Ctrl+G) and backward (Ctrl+Shift+G) through results
-- Wrap-around search
+- Step forward (Ctrl+G) and backward (Ctrl+Shift+G); wrap-around
 - Replace current match or Replace All
+- Case-insensitive toggle (Aa button)
 
 ### Autocorrect
-- Checks each completed word (on space, Enter, or punctuation) against ~250 common typos
-- Covers finger-swap transpositions (`teh` → `the`, `shoudl` → `should`) and classic misspellings (`restaraunt` → `restaurant`, `embarrasment` → `embarrassment`)
+- Checks each completed word against ~250 common typos on space, Enter, or punctuation
+- Covers transpositions (`teh` → `the`) and classic misspellings (`restaraunt` → `restaurant`)
 - Preserves capitalisation — `Teh` → `The`
-- Toggle on/off from the hamburger menu (☰ → Autocorrect)
-- Corrections are undoable with Ctrl+Z
-
-### View & Appearance
-- **Dark mode** — toggle from ☰ → Dark Mode; switches the GTK theme and recolours the text view
-- **Font picker** — ☰ → Font… opens the system font dialog; family and size are applied instantly
-- **Zoom** — Ctrl+= / Ctrl+- (or ☰ → Zoom In/Out) to resize text from 6 pt to 72 pt
-- **Word wrap** — ☰ → Word Wrap toggles between wrapping at word boundaries and horizontal scroll
-- **Highlight current line** — ☰ → Highlight Current Line draws a subtle background behind the cursor row; colour adapts to dark/light theme
-
-### Read-only Mode
-- ☰ → Read Only makes the buffer non-editable without closing the file
-- Cursor is hidden while read-only is active; toggling off restores full editing
-
-### Recent Files
-- The last 10 opened files are stored in `~/.cache/custom-text-editor/recent.txt`
-- Reopening a file from ☰ → Recent Files respects unsaved-change protection the same as a normal Open
-
-### Print
-- Ctrl+P (or ☰ → Print…) opens the system print dialog
-- Text is paginated with Monospace 10 pt; page count adjusts automatically to paper size
+- Toggle from **☰ → Autocorrect**; corrections are undoable with Ctrl+Z
 
 ### Syntax Highlighting
-
-- **Languages**: C/C++, Python, JavaScript/TypeScript, Shell
-- Auto-detected from file extension on open (`.c`, `.h`, `.cpp`, `.py`, `.js`, `.ts`, `.sh`, …)
-- Toggle on/off from ☰ → Syntax Highlighting (on by default)
-- Color scheme adapts automatically to dark/light mode
-- Highlights: keywords, types, strings, comments, numbers, preprocessor directives (`#include`, `#define`), decorators (`@`)
-- 150 ms debounce — re-highlights 150 ms after the last keystroke to stay responsive while typing
-- No external libraries — written as a pure C state-machine tokenizer in `highlight.c`
+- **Languages**: C/C++, Python, JavaScript/TypeScript, Java, CSS, HTML, Shell
+- Auto-detected from file extension on open
+- Toggle from **☰ → Syntax Highlighting** (on by default)
+- Color scheme adapts to dark/light mode; 150 ms debounce after the last keystroke
+- Pure C state-machine tokenizer — no external libraries
 
 | Language | What's highlighted |
 |---|---|
-| C / C++ | Keywords, primitive + GLib types, strings, char literals, block + line comments, preprocessor, hex/float literals |
+| C / C++ | Keywords, GLib types, strings, char literals, block/line comments, preprocessor, hex/float literals |
 | Python | Keywords, single/double/triple-quoted strings, comments, decorators, numbers |
-| JavaScript / TypeScript | Keywords, `"` `'` and template literal strings, block + line comments, numeric literals |
-| Shell | Keywords, single + double quoted strings, comments, numbers |
+| JavaScript / TypeScript | Keywords, `"` `'` and template literal strings, block/line comments, numbers |
+| Java | Keywords, primitive + common class types, strings (incl. text blocks), comments, annotations |
+| CSS | Properties, values, selectors, at-rules, strings, comments, hex colours, numbers |
+| HTML | Tags, attributes, strings, comments, entities, embedded `<style>` and `<script>` |
+| Shell | Keywords, single/double-quoted strings, comments, numbers |
 
-### Source Layout
-| File | Responsibility |
-|---|---|
-| `main.c` | Entry point, GTK application setup |
-| `ui.c` | Window construction, widget wiring, signal connections |
-| `editor.c` | Buffer↔piece-table sync, file I/O, undo/redo dispatch |
-| `features.c/h` | Dark mode, font/zoom, word wrap, highlight, recent files, print |
-| `highlight.c/h` | Syntax highlighting — language detection, tokenizers, tag management |
-| `piece_table.c/h` | Core piece table data structure |
-| `history.c/h` | Undo/redo stacks (GQueue, 500-entry cap) |
-| `search.c/h` | Find/replace logic and GtkSearchBar integration |
-| `autocorrect.c/h` | Typo lookup table and idle-scheduled word replacement |
-| `dialogs.c` | Open/Save dialogs, unsaved-change protection, pending-action dispatch |
-| `system_info.c/h` | File size and RAM reporting |
+### View & Appearance
+- **Dark mode** — toggle from **☰ → Dark Mode**
+- **Font picker** — **☰ → Font…** opens the system font dialog; applied instantly
+- **Zoom** — Ctrl+= / Ctrl+- from 6 pt to 72 pt
+- **Word wrap** — toggle between word-boundary wrapping and horizontal scroll
+- **Highlight current line** — subtle background behind the cursor row; adapts to dark/light theme
+- **Line numbers** — gutter drawn alongside every tab's text view
+
+### Read-Only Mode
+- **☰ → Read Only** makes the buffer non-editable and suppresses autocorrect; toggling restores full editing
+
+### Status Bar
+- Live **line / word / column** counts updated on every cursor move
+- File size and available RAM shown when a file is loaded
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 |---|---|
 | Ctrl+N | New file |
+| Ctrl+T | New tab |
+| Ctrl+W | Close tab |
 | Ctrl+O | Open file |
 | Ctrl+S | Save |
 | Ctrl+Shift+S | Save As |
-| Ctrl+P | Print |
 | Ctrl+Q | Quit |
 | Ctrl+Z | Undo |
-| Ctrl+Shift+Z / Ctrl+Y | Redo |
+| Ctrl+Shift+Z | Redo |
 | Ctrl+F | Open Find bar |
 | Ctrl+G | Next match |
 | Ctrl+Shift+G | Previous match |
@@ -116,50 +92,63 @@ This project focuses on a single GTK4 interface for editing plain text files.
 | Ctrl+L | Go to line |
 | Ctrl+= | Zoom in |
 | Ctrl+- | Zoom out |
+| F2 | Rename current tab |
+
+## Source Layout
+
+| File | Responsibility |
+|---|---|
+| `main.c` | GTK application entry point |
+| `app.h` | `AppWidgets` global state struct and all function declarations |
+| `ui.c` | Window construction, widget wiring, signal connections |
+| `ui_callbacks.c/h` | All GTK signal callbacks (keyboard, buttons, drag-drop, buffer) |
+| `ui_menu.c/h` | Hamburger popover menu construction |
+| `tabs.c/h` | Multi-tab state (`TabData`), tab create/switch/close/rename |
+| `editor.c` | Buffer↔piece-table sync, file I/O, undo/redo dispatch |
+| `features.c/h` | Zoom, dark mode, word wrap, font picker, line highlight, auto-save, recent files |
+| `highlight.c/h` | Syntax highlighting — language detection, tokenizers, tag management |
+| `piece_table.c/h` | Piece table document model |
+| `history.c/h` | Undo/redo stacks (GQueue, 500-entry cap) |
+| `search.c/h` | Find/replace logic and GtkSearchBar integration |
+| `autocorrect.c/h` | Typo lookup table and idle-scheduled word replacement |
+| `dialogs.c` | Open/Save dialogs, unsaved-change protection, pending-action dispatch |
+| `system_info.c/h` | File size and RAM reporting for the status bar |
 
 ## Build
 
-Requires CMake and a working GTK4 development environment available through `pkg-config`.
+Requires CMake ≥ 3.16 and GTK4 reachable via `pkg-config`.
 
 ### macOS (Homebrew)
 
 ```bash
 brew install gtk4 pkg-config cmake
-cmake -S . -B build
-cmake --build build
-./build/custom_text_editor
+cd custom-text-editor
+mkdir -p build && cd build
+cmake ..
+make
+./custom_text_editor
 ```
 
 ### Linux / WSL
 
 ```bash
-cmake -S . -B build
-cmake --build build
-./build/custom_text_editor
-```
-
-For WSL, you can also rebuild and launch everything with:
-
-```bash
-./rebuildandrun
+cd custom-text-editor
+mkdir -p build && cd build
+cmake ..
+make
+./custom_text_editor
 ```
 
 ### Windows (MSYS2 / MinGW)
 
-```powershell
-cmake -S . -B build
-cmake --build build
-.\build\custom_text_editor.exe
+```bash
+cd custom-text-editor
+mkdir build && cd build
+cmake ..
+make
+./custom_text_editor.exe
 ```
 
 ## Large Files
 
-Files are opened incrementally rather than read fully into memory.
-When you open a large CSV or text file the editor loads the first chunk of lines
-and enables `Load More` to append the next chunk on demand.
-
-## GTK4 Dependency
-
-You need GTK4 headers and libraries reachable by `pkg-config`. The CMake build
-file calls `pkg_check_modules(GTK4 REQUIRED gtk4)` and will fail early with a
-clear message if GTK4 is not found.
+Files are opened incrementally rather than read fully into memory. When you open a large file the editor loads the first 200 lines and shows a **Load More** button to append the next chunk on demand.
