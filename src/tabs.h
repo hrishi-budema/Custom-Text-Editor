@@ -57,6 +57,7 @@ struct _TabData {
     gboolean          ignore_history;
     gboolean          allow_window_close;
     gsize             loaded_line_count;
+    gdouble           lazy_load_measured_seconds;
     gboolean          has_file_size;
     goffset           current_file_size_bytes;
     gboolean          has_total_ram;

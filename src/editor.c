@@ -34,24 +34,134 @@ static void append_rendered_text_cache(AppWidgets *app, const gchar *text, gsize
     }
 }
 
+static gdouble estimate_next_load_seconds(const AppWidgets *app) {
+    if (app->lazy_stream == NULL || app->loaded_line_count == 0 ||
+        app->lazy_load_measured_seconds <= 0.0 ||
+        app->lazy_load_lines_per_chunk == 0) {
+        return -1.0;
+    }
+
+    return (app->lazy_load_measured_seconds / (gdouble)app->loaded_line_count) *
+           (gdouble)app->lazy_load_lines_per_chunk;
+}
+
+static gchar *format_duration(gdouble seconds) {
+    seconds = MAX(seconds, 0.01);
+
+    if (seconds < 1.0) {
+        return g_strdup_printf("%.2f s", seconds);
+    }
+
+    if (seconds < 10.0) {
+        return g_strdup_printf("%.1f s", seconds);
+    }
+
+    if (seconds < 60.0) {
+        return g_strdup_printf("%.0f s", seconds);
+    }
+
+    guint rounded_seconds = (guint)(seconds + 0.5);
+    return g_strdup_printf("%um %02us",
+                           rounded_seconds / 60,
+                           rounded_seconds % 60);
+}
+
+static gchar *build_next_load_hint(const AppWidgets *app) {
+    if (app->lazy_stream == NULL) {
+        return g_strdup("All lines for this file are already loaded.");
+    }
+
+    gdouble seconds = estimate_next_load_seconds(app);
+
+    if (seconds <= 0.0) {
+        return g_strdup_printf("Next %zu lines: measuring...",
+                               app->lazy_load_lines_per_chunk);
+    }
+
+    gchar *duration = format_duration(seconds);
+    gchar *message = g_strdup_printf("Next %zu lines: about %s.",
+                                     app->lazy_load_lines_per_chunk,
+                                     duration);
+    g_free(duration);
+    return message;
+}
+
+static void update_load_more_controls(AppWidgets *app, gboolean available) {
+    if (app->load_more_button != NULL) {
+        if (available) {
+            gchar *label = NULL;
+            gchar *tooltip = NULL;
+            gdouble seconds = estimate_next_load_seconds(app);
+
+            if (seconds > 0.0) {
+                gchar *duration = format_duration(seconds);
+                label = g_strdup_printf("Load %zu More (%s)",
+                                        app->lazy_load_lines_per_chunk,
+                                        duration);
+                tooltip = g_strdup_printf(
+                    "Load the next %zu lines. Estimated time: %s.",
+                    app->lazy_load_lines_per_chunk,
+                    duration
+                );
+                g_free(duration);
+            } else {
+                label = g_strdup_printf("Load %zu More",
+                                        app->lazy_load_lines_per_chunk);
+                tooltip = g_strdup_printf(
+                    "Load the next %zu lines. The current file is still being measured.",
+                    app->lazy_load_lines_per_chunk
+                );
+            }
+
+            gtk_button_set_label(GTK_BUTTON(app->load_more_button), label);
+            gtk_widget_set_tooltip_text(app->load_more_button, tooltip);
+            g_free(tooltip);
+            g_free(label);
+        } else {
+            gtk_button_set_label(GTK_BUTTON(app->load_more_button), "Load More");
+            gtk_widget_set_tooltip_text(
+                app->load_more_button,
+                app->loaded_line_count > 0
+                ? "All available lines are already loaded."
+                : "Open a large file to use Load More."
+            );
+        }
+
+        gtk_widget_set_sensitive(app->load_more_button, available);
+    }
+
+    if (app->load_more_eta_label != NULL) {
+        gchar *hint = available
+                      ? build_next_load_hint(app)
+                      : (app->loaded_line_count > 0
+                         ? g_strdup("All lines for this file are already loaded.")
+                         : g_strdup("Open a large file to estimate the next load time."));
+        gtk_label_set_text(app->load_more_eta_label, hint);
+        g_free(hint);
+    }
+}
+
 static gchar *build_partial_load_status(const AppWidgets *app) {
     guint64 process_ram = get_process_ram_usage_bytes();
+    gchar *next_load_hint = build_next_load_hint(app);
 
     if (app->has_file_size && app->has_available_ram && process_ram > 0) {
         gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
         gchar *used_ram = g_format_size(process_ram);
         gchar *available_ram = g_format_size(app->available_ram_bytes);
         gchar *message = g_strdup_printf(
-            "Loaded %zu lines from a %s file. App RAM: %s. Available RAM: %s. Click Load More to continue.",
+            "Loaded %zu lines from a %s file. App RAM: %s. Available RAM: %s. %s",
             app->loaded_line_count,
             file_size,
             used_ram,
-            available_ram
+            available_ram,
+            next_load_hint
         );
 
         g_free(available_ram);
         g_free(used_ram);
         g_free(file_size);
+        g_free(next_load_hint);
         return message;
     }
 
@@ -59,33 +169,40 @@ static gchar *build_partial_load_status(const AppWidgets *app) {
         gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
         gchar *available_ram = g_format_size(app->available_ram_bytes);
         gchar *message = g_strdup_printf(
-            "Loaded %zu lines from a %s file. Available RAM: %s. Click Load More to continue.",
+            "Loaded %zu lines from a %s file. Available RAM: %s. %s",
             app->loaded_line_count,
             file_size,
-            available_ram
+            available_ram,
+            next_load_hint
         );
 
         g_free(available_ram);
         g_free(file_size);
+        g_free(next_load_hint);
         return message;
     }
 
     if (app->has_file_size) {
         gchar *file_size = g_format_size((guint64)app->current_file_size_bytes);
         gchar *message = g_strdup_printf(
-            "Loaded %zu lines from a %s file. Click Load More to continue.",
+            "Loaded %zu lines from a %s file. %s",
             app->loaded_line_count,
-            file_size
+            file_size,
+            next_load_hint
         );
 
         g_free(file_size);
+        g_free(next_load_hint);
         return message;
     }
 
-    return g_strdup_printf(
-        "Loaded %zu lines. Click Load More to continue.",
-        app->loaded_line_count
+    gchar *message = g_strdup_printf(
+        "Loaded %zu lines. %s",
+        app->loaded_line_count,
+        next_load_hint
     );
+    g_free(next_load_hint);
+    return message;
 }
 
 static gchar *build_complete_load_status(const AppWidgets *app) {
@@ -180,9 +297,7 @@ void set_status(AppWidgets *app, const char *message) {
 }
 
 void set_load_more_available(AppWidgets *app, gboolean available) {
-    if (app->load_more_button != NULL) {
-        gtk_widget_set_sensitive(app->load_more_button, available);
-    }
+    update_load_more_controls(app, available);
 }
 
 void set_lazy_load_lines_per_chunk(AppWidgets *app, gsize lines) {
@@ -190,9 +305,25 @@ void set_lazy_load_lines_per_chunk(AppWidgets *app, gsize lines) {
                                 (gsize)MIN_LAZY_LOAD_LINES_PER_CHUNK,
                                 (gsize)MAX_LAZY_LOAD_LINES_PER_CHUNK);
 
+    if (app->lazy_load_lines_per_chunk == clamped_lines) {
+        set_load_more_available(app, app->lazy_stream != NULL);
+        return;
+    }
+
     app->lazy_load_lines_per_chunk = clamped_lines;
     set_load_more_available(app, app->lazy_stream != NULL);
-    set_status(app, "Load More chunk size updated.");
+
+    gchar *message = NULL;
+
+    if (app->lazy_stream != NULL && app->loaded_line_count > 0) {
+        message = build_partial_load_status(app);
+    } else {
+        message = g_strdup_printf("Load More now loads %zu lines at a time.",
+                                  clamped_lines);
+    }
+
+    set_status(app, message);
+    g_free(message);
 }
 
 void clear_lazy_loader(AppWidgets *app) {
@@ -260,6 +391,7 @@ void create_new_document(AppWidgets *app) {
     piece_table_clear(app->piece_table);
     history_clear(app->history);
     app->loaded_line_count = 0;
+    app->lazy_load_measured_seconds = 0.0;
     replace_buffer_contents(app, "", 0);
     set_current_file_path(app, NULL);
     app->highlight_lang = 0;
@@ -299,6 +431,7 @@ void load_file_into_buffer_path(AppWidgets *app, const gchar *path) {
     history_clear(app->history);
     app->lazy_stream = stream;
     app->loaded_line_count = 0;
+    app->lazy_load_measured_seconds = 0.0;
     highlight_cancel(app);
     highlight_clear(app);
     replace_buffer_contents(app, "", 0);
@@ -360,6 +493,7 @@ gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
     gboolean reached_end = FALSE;
     char *line = NULL;
     size_t capacity = 0;
+    gint64 started_at = 0;
 
     if (app->lazy_stream == NULL) {
         if (update_status) {
@@ -370,6 +504,7 @@ gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
     }
 
     chunk = g_string_new(NULL);
+    started_at = g_get_monotonic_time();
 
     while (chunk_line_count < app->lazy_load_lines_per_chunk) {
         ssize_t length = getline(&line, &capacity, app->lazy_stream);
@@ -395,6 +530,12 @@ gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
     }
 
     app->loaded_line_count += chunk_line_count;
+
+    if (chunk_line_count > 0) {
+        gdouble elapsed_seconds =
+            (gdouble)(g_get_monotonic_time() - started_at) / G_USEC_PER_SEC;
+        app->lazy_load_measured_seconds += elapsed_seconds;
+    }
 
     if (reached_end || chunk_line_count == 0) {
         clear_lazy_loader(app);

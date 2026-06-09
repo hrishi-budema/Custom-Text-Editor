@@ -41,6 +41,7 @@ typedef struct {
     GtkLabel      *status_label;
     GtkLabel      *stats_label;
     GtkWidget     *load_more_button;
+    GtkLabel      *load_more_eta_label;
     GtkWidget     *find_bar;
     GtkEntry      *find_entry;
     GtkEntry      *replace_entry;
@@ -74,6 +75,7 @@ typedef struct {
     gboolean          ignore_buffer_changes;
     gboolean          allow_window_close;
     gsize             loaded_line_count;
+    gdouble           lazy_load_measured_seconds;
     gboolean          has_file_size;
     goffset           current_file_size_bytes;
     gboolean          has_total_ram;

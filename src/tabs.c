@@ -28,6 +28,7 @@ static void tab_save(TabData *t, AppWidgets *app) {
     t->ignore_buffer_changes   = app->ignore_buffer_changes;
     t->allow_window_close      = app->allow_window_close;
     t->loaded_line_count       = app->loaded_line_count;
+    t->lazy_load_measured_seconds = app->lazy_load_measured_seconds;
     t->has_file_size           = app->has_file_size;
     t->current_file_size_bytes = app->current_file_size_bytes;
     t->has_total_ram           = app->has_total_ram;
@@ -61,6 +62,7 @@ static void tab_load(AppWidgets *app, TabData *t) {
     app->ignore_buffer_changes   = t->ignore_buffer_changes;
     app->allow_window_close      = t->allow_window_close;
     app->loaded_line_count       = t->loaded_line_count;
+    app->lazy_load_measured_seconds = t->lazy_load_measured_seconds;
     app->has_file_size           = t->has_file_size;
     app->current_file_size_bytes = t->current_file_size_bytes;
     app->has_total_ram           = t->has_total_ram;
