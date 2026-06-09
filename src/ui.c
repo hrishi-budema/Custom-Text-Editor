@@ -72,7 +72,7 @@ static void load_editor_css(GdkDisplay *display) {
         "  font-size: 0.9em;"
         "}";
 
-    gtk_css_provider_load_from_string(provider, css);
+    gtk_css_provider_load_from_data(provider, css, -1);
     gtk_style_context_add_provider_for_display(
         display, GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);

@@ -24,7 +24,7 @@ void update_dynamic_css(AppWidgets *app) {
         app->font_family, app->font_size,
         tv_bg, tv_fg, ln_bg);
 
-    gtk_css_provider_load_from_string(app->font_provider, css);
+    gtk_css_provider_load_from_data(app->font_provider, css, -1);
     g_free(css);
 }
 
