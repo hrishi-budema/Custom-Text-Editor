@@ -633,13 +633,6 @@ static void run_find_in_files_search(FindInFilesDialogData *dialog) {
         return;
     }
 
-    if (dialog->target_path == NULL || dialog->target_path[0] == '\0') {
-        gtk_label_set_text(dialog->summary_label,
-                           "Save the file before using find in current file.");
-        g_free(query);
-        return;
-    }
-
     needle_chars = g_utf8_to_ucs4_fast(query, -1, &needle_length_long);
     if (needle_chars == NULL || needle_length_long <= 0) {
         gtk_label_set_text(dialog->summary_label, "Search text must be valid UTF-8.");
@@ -688,7 +681,7 @@ static void run_find_in_files_search(FindInFilesDialogData *dialog) {
         }
 
         search_buffer_for_matches(dialog->app->buffer, dialog->target_path, &state);
-    } else {
+    } else if (dialog->target_path != NULL) {
         target_file = g_file_new_for_path(dialog->target_path);
         search_file_for_matches(target_file, &state);
     }
