@@ -21,6 +21,9 @@ A native GTK4 desktop text editor written in C, built around a piece-table docum
 - **Piece table** data structure — insertions and deletions never copy the full document
 - **Lazy loading** — opens the first 200-line chunk and appends more on demand via the Load More button
 - **Auto-close brackets / quotes** — typing `(`, `[`, `{`, `"`, `'`, or `` ` `` inserts the matching close character and positions the cursor between them; wraps selected text when a selection is active; skips over an existing close character rather than inserting a duplicate; Backspace between a matched pair deletes both
+- **Block indent / dedent** — Tab with a selection indents every selected line by one tab stop; Shift+Tab dedents (removes one leading tab or up to four spaces); Shift+Tab with no selection dedents the current line
+- **Comment toggle** — Ctrl+/ adds or removes `// ` (or `# ` for Python/Shell) on every selected line; detects whether all lines are already commented and toggles accordingly
+- **Bracket match highlight** — when the cursor rests on or just after `(`, `)`, `[`, `]`, `{`, or `}`, both the bracket under the cursor and its matching partner are highlighted in gold; handles arbitrary nesting depth
 - **Auto-indent** — Enter copies the leading whitespace of the current line
 - **Undo / Redo** — Ctrl+Z / Ctrl+Shift+Z; per-tab history; 500-entry cap
 
@@ -92,6 +95,9 @@ A native GTK4 desktop text editor written in C, built around a piece-table docum
 | Ctrl+L | Go to line |
 | Ctrl+= | Zoom in |
 | Ctrl+- | Zoom out |
+| Ctrl+/ | Toggle line comment |
+| Tab (with selection) | Indent selected lines |
+| Shift+Tab | Dedent selected lines / current line |
 | F2 | Rename current tab |
 
 ## Source Layout
