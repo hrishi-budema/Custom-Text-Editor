@@ -36,6 +36,7 @@ typedef struct {
     gsize                  needle_length;
     gboolean               case_insensitive;
     const gchar           *needle_text;
+    const gchar           *document_label;
     const gchar           *root_path;
     gint                   matches_found;
     gint                   files_with_matches;
@@ -224,29 +225,6 @@ static gboolean should_skip_directory(const gchar *name) {
     return FALSE;
 }
 
-static gchar *build_relative_display_path(const gchar *root_path, const gchar *path) {
-    gsize root_len;
-
-    if (root_path == NULL || path == NULL) {
-        return g_strdup(path != NULL ? path : "");
-    }
-
-    root_len = strlen(root_path);
-
-    if (g_strcmp0(root_path, path) == 0) {
-        return g_strdup(".");
-    }
-
-    if (g_str_has_prefix(path, root_path)) {
-        const gchar *suffix = path + root_len;
-        if (*suffix == G_DIR_SEPARATOR) {
-            return g_strdup(suffix + 1);
-        }
-    }
-
-    return g_strdup(path);
-}
-
 static gchar *build_match_excerpt(const gchar *line, gint match_col_zero_based,
                                   gsize needle_chars) {
     gint total_chars;
@@ -306,8 +284,7 @@ static void append_result_row(FindInFilesSearchState *state, const gchar *path,
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     GtkWidget *location_label;
     GtkWidget *snippet_label;
-    gchar *display_path = build_relative_display_path(state->root_path, path);
-    gchar *location = g_strdup_printf("%s:%d:%d", display_path,
+    gchar *location = g_strdup_printf("Line %d, Column %d",
                                       line_number, column_number);
     gchar *excerpt = build_match_excerpt(line_text, column_number - 1,
                                          state->needle_length);
@@ -324,6 +301,7 @@ static void append_result_row(FindInFilesSearchState *state, const gchar *path,
     gtk_label_set_xalign(GTK_LABEL(location_label), 0.0f);
     gtk_label_set_xalign(GTK_LABEL(snippet_label), 0.0f);
     gtk_label_set_wrap(GTK_LABEL(snippet_label), TRUE);
+    gtk_widget_set_tooltip_text(location_label, path);
 
     gtk_widget_set_margin_top(box, 6);
     gtk_widget_set_margin_bottom(box, 6);
@@ -339,7 +317,6 @@ static void append_result_row(FindInFilesSearchState *state, const gchar *path,
 
     g_free(excerpt);
     g_free(location);
-    g_free(display_path);
 }
 
 static gboolean scan_line_for_matches(FindInFilesSearchState *state,
@@ -491,48 +468,30 @@ static void search_directory_recursive(GFile *dir, FindInFilesSearchState *state
 
 static gchar *build_find_in_files_summary(const FindInFilesSearchState *state) {
     GString *summary = g_string_new(NULL);
+    const gchar *document_label =
+        state->document_label != NULL ? state->document_label : "the current document";
+
+    if (state->files_scanned == 0) {
+        g_string_append_printf(summary, "Could not search %s.", document_label);
+        return g_string_free(summary, FALSE);
+    }
 
     if (state->matches_found == 0) {
-        g_string_append(summary, "No matches found.");
+        g_string_append_printf(summary, "No matches found in %s.", document_label);
     } else {
         g_string_append_printf(summary,
-                               "Found %d match%s in %d file%s.",
+                               "Found %d match%s in %s.",
                                state->matches_found,
                                state->matches_found == 1 ? "" : "es",
-                               state->files_with_matches,
-                               state->files_with_matches == 1 ? "" : "s");
-    }
-
-    g_string_append_printf(summary,
-                           " Searched %d file%s.",
-                           state->files_scanned,
-                           state->files_scanned == 1 ? "" : "s");
-
-    if (state->skipped_large_files > 0) {
-        g_string_append_printf(summary,
-                               " Skipped %d large file%s (> 8 MB).",
-                               state->skipped_large_files,
-                               state->skipped_large_files == 1 ? "" : "s");
-    }
-
-    if (state->skipped_binary_files > 0) {
-        g_string_append_printf(summary,
-                               " Skipped %d binary/non-UTF-8 file%s.",
-                               state->skipped_binary_files,
-                               state->skipped_binary_files == 1 ? "" : "s");
-    }
-
-    if (state->skipped_hidden_dirs > 0) {
-        g_string_append_printf(summary,
-                               " Ignored %d hidden/build director%s.",
-                               state->skipped_hidden_dirs,
-                               state->skipped_hidden_dirs == 1 ? "y" : "ies");
+                               document_label);
     }
 
     if (state->hit_result_limit) {
         g_string_append_printf(summary,
-                               " Stopped after %d matches.",
+                               " Showing the first %d results.",
                                FIND_IN_FILES_MAX_RESULTS);
+    } else if (state->matches_found > 0) {
+        g_string_append(summary, " Click a result to jump to it.");
     }
 
     return g_string_free(summary, FALSE);
@@ -625,6 +584,7 @@ static void run_find_in_files_search(FindInFilesDialogData *dialog) {
     state.needle_length = (gsize)needle_length_long;
     state.case_insensitive = gtk_check_button_get_active(dialog->case_check);
     state.needle_text = query;
+    state.document_label = dialog->target_display_name;
 
     gtk_label_set_text(dialog->summary_label, "Searching...");
     target_file = g_file_new_for_path(dialog->target_path);

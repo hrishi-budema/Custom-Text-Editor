@@ -1,6 +1,6 @@
 /**
  * @file search.h
- * @brief Find/replace in the active buffer plus recursive search across files.
+ * @brief Find/replace in the active buffer plus current-document result listing.
  */
 #ifndef SEARCH_H
 #define SEARCH_H
