@@ -17,6 +17,7 @@ static void tab_save(TabData *t, AppWidgets *app) {
     t->line_number_area        = app->line_number_area;
     t->search_tag              = app->search_tag;
     t->current_line_tag        = app->current_line_tag;
+    t->bracket_match_tag       = app->bracket_match_tag;
     t->piece_table             = app->piece_table;
     t->rendered_text_cache     = app->rendered_text_cache;
     t->history                 = app->history;
@@ -49,6 +50,7 @@ static void tab_load(AppWidgets *app, TabData *t) {
     app->line_number_area        = t->line_number_area;
     app->search_tag              = t->search_tag;
     app->current_line_tag        = t->current_line_tag;
+    app->bracket_match_tag       = t->bracket_match_tag;
     app->piece_table             = t->piece_table;
     app->rendered_text_cache     = t->rendered_text_cache;
     app->history                 = t->history;
@@ -304,6 +306,10 @@ TabData *tab_new(AppWidgets *app) {
         gtk_text_buffer_create_tag(buffer, "search-match",
                                     "background", "#FFFF00",
                                     "foreground", "#000000", NULL);
+    GtkTextTag *bracket_match_tag =
+        gtk_text_buffer_create_tag(buffer, "bracket-match",
+                                    "background", "#ffd700",
+                                    "foreground", "#000000", NULL);
 
     /* Build TabData */
     TabData *t = g_new0(TabData, 1);
@@ -313,6 +319,7 @@ TabData *tab_new(AppWidgets *app) {
     t->buffer              = buffer;
     t->search_tag          = search_tag;
     t->current_line_tag    = current_line_tag;
+    t->bracket_match_tag   = bracket_match_tag;
     t->piece_table         = piece_table_new();
     t->rendered_text_cache = g_string_new(NULL);
     t->history             = history_new();

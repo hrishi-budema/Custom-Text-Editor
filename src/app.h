@@ -81,6 +81,7 @@ typedef struct {
     gboolean          ignore_history;
     GtkTextTag       *search_tag;
     GtkTextTag       *current_line_tag;
+    GtkTextTag       *bracket_match_tag;
     gboolean          syntax_highlight;
     gint              highlight_lang;
     guint             highlight_idle_id;

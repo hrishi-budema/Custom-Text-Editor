@@ -8,6 +8,11 @@
 
 #include <pango/pangocairo.h>
 
+/* Forward declarations for static helpers defined later in this file */
+static gboolean handle_block_indent(AppWidgets *app, gboolean dedent);
+static gboolean handle_comment_toggle(AppWidgets *app);
+static void     update_bracket_match(AppWidgets *app);
+
 /* Stats */
 
 void update_stats(AppWidgets *app) {
@@ -137,6 +142,7 @@ void on_cursor_moved(GtkTextBuffer *buffer, GtkTextIter *location,
     AppWidgets *app = user_data;
     update_stats(app);
     update_current_line_highlight(app);
+    update_bracket_match(app);
 }
 
 /* Toolbar button callbacks */
@@ -452,6 +458,240 @@ static gboolean handle_auto_pair(AppWidgets *app, guint keyval) {
     return TRUE;
 }
 
+/* Block indent / dedent (Tab / Shift+Tab) */
+
+static void apply_indent_lines(AppWidgets *app, gint start_line,
+                                gint end_line, gboolean dedent) {
+    gtk_text_buffer_begin_user_action(app->buffer);
+    for (gint line = start_line; line <= end_line; line++) {
+        GtkTextIter iter;
+        gtk_text_buffer_get_iter_at_line(app->buffer, &iter, line);
+        if (gtk_text_iter_ends_line(&iter)) continue;
+
+        if (dedent) {
+            gunichar ch = gtk_text_iter_get_char(&iter);
+            if (ch == '\t') {
+                GtkTextIter after = iter;
+                gtk_text_iter_forward_char(&after);
+                gtk_text_buffer_delete(app->buffer, &iter, &after);
+            } else if (ch == ' ') {
+                GtkTextIter after = iter;
+                gint count = 0;
+                while (count < 4 && !gtk_text_iter_ends_line(&after) &&
+                       gtk_text_iter_get_char(&after) == ' ') {
+                    gtk_text_iter_forward_char(&after);
+                    count++;
+                }
+                if (count > 0)
+                    gtk_text_buffer_delete(app->buffer, &iter, &after);
+            }
+        } else {
+            gtk_text_buffer_insert(app->buffer, &iter, "\t", 1);
+        }
+    }
+    gtk_text_buffer_end_user_action(app->buffer);
+}
+
+static gboolean handle_block_indent(AppWidgets *app, gboolean dedent) {
+    if (app->read_only) return FALSE;
+    if (!gtk_widget_has_focus(app->text_view)) return FALSE;
+
+    GtkTextIter sel_start, sel_end;
+    gboolean has_sel = gtk_text_buffer_get_selection_bounds(
+        app->buffer, &sel_start, &sel_end);
+
+    if (!has_sel) {
+        if (!dedent) return FALSE; /* no selection + Tab → let GTK insert tab */
+        GtkTextMark *ins = gtk_text_buffer_get_insert(app->buffer);
+        GtkTextIter  cur;
+        gtk_text_buffer_get_iter_at_mark(app->buffer, &cur, ins);
+        gint line = gtk_text_iter_get_line(&cur);
+        apply_indent_lines(app, line, line, TRUE);
+        return TRUE;
+    }
+
+    gint start_line = gtk_text_iter_get_line(&sel_start);
+    gint end_line   = gtk_text_iter_get_line(&sel_end);
+    if (gtk_text_iter_get_line_offset(&sel_end) == 0 && end_line > start_line)
+        end_line--;
+
+    apply_indent_lines(app, start_line, end_line, dedent);
+    return TRUE;
+}
+
+/* Comment toggle (Ctrl+/) */
+
+static const gchar *get_comment_prefix(AppWidgets *app) {
+    switch (app->highlight_lang) {
+    case 2: /* HL_PYTHON */
+    case 4: /* HL_SHELL  */
+        return "#";
+    default:
+        return "//";
+    }
+}
+
+static gboolean handle_comment_toggle(AppWidgets *app) {
+    if (app->read_only) return FALSE;
+    if (!gtk_widget_has_focus(app->text_view)) return FALSE;
+    if (app->highlight_lang == 7) return FALSE; /* HL_HTML — skip */
+
+    const gchar *pfx     = get_comment_prefix(app);
+    gsize        pfx_len = strlen(pfx);
+
+    GtkTextIter sel_start, sel_end;
+    gboolean has_sel = gtk_text_buffer_get_selection_bounds(
+        app->buffer, &sel_start, &sel_end);
+
+    gint start_line, end_line;
+    if (has_sel) {
+        start_line = gtk_text_iter_get_line(&sel_start);
+        end_line   = gtk_text_iter_get_line(&sel_end);
+        if (gtk_text_iter_get_line_offset(&sel_end) == 0 && end_line > start_line)
+            end_line--;
+    } else {
+        GtkTextMark *ins = gtk_text_buffer_get_insert(app->buffer);
+        GtkTextIter  cur;
+        gtk_text_buffer_get_iter_at_mark(app->buffer, &cur, ins);
+        start_line = end_line = gtk_text_iter_get_line(&cur);
+    }
+
+    /* Check whether every non-empty line already starts with the prefix */
+    gboolean all_commented = TRUE;
+    for (gint ln = start_line; ln <= end_line && all_commented; ln++) {
+        GtkTextIter it;
+        gtk_text_buffer_get_iter_at_line(app->buffer, &it, ln);
+        if (gtk_text_iter_ends_line(&it)) continue;
+
+        while (!gtk_text_iter_ends_line(&it)) {
+            gunichar c = gtk_text_iter_get_char(&it);
+            if (c != ' ' && c != '\t') break;
+            gtk_text_iter_forward_char(&it);
+        }
+
+        GtkTextIter chk = it;
+        for (gsize i = 0; i < pfx_len; i++) {
+            if (gtk_text_iter_ends_line(&chk)) { all_commented = FALSE; break; }
+            gtk_text_iter_forward_char(&chk);
+        }
+        if (!all_commented) break;
+
+        gchar *snippet = gtk_text_buffer_get_text(app->buffer, &it, &chk, FALSE);
+        if (g_strcmp0(snippet, pfx) != 0) all_commented = FALSE;
+        g_free(snippet);
+    }
+
+    gtk_text_buffer_begin_user_action(app->buffer);
+
+    for (gint ln = start_line; ln <= end_line; ln++) {
+        GtkTextIter it;
+        gtk_text_buffer_get_iter_at_line(app->buffer, &it, ln);
+        if (gtk_text_iter_ends_line(&it)) continue;
+
+        /* Find first non-whitespace character */
+        gint ws_offset = 0;
+        while (!gtk_text_iter_ends_line(&it)) {
+            gunichar c = gtk_text_iter_get_char(&it);
+            if (c != ' ' && c != '\t') break;
+            gtk_text_iter_forward_char(&it);
+            ws_offset++;
+        }
+
+        if (all_commented) {
+            /* Delete the comment prefix characters */
+            GtkTextIter del_end = it;
+            for (gsize i = 0; i < pfx_len && !gtk_text_iter_ends_line(&del_end); i++)
+                gtk_text_iter_forward_char(&del_end);
+            gtk_text_buffer_delete(app->buffer, &it, &del_end);
+
+            /* After deletion, `it` points to what was right after the prefix;
+               if that character is a space, remove it too */
+            if (!gtk_text_iter_ends_line(&it) &&
+                gtk_text_iter_get_char(&it) == ' ') {
+                del_end = it;
+                gtk_text_iter_forward_char(&del_end);
+                gtk_text_buffer_delete(app->buffer, &it, &del_end);
+            }
+        } else {
+            /* Insert "prefix " (with a space) before first non-whitespace */
+            gchar *ins_str = g_strdup_printf("%s ", pfx);
+            gtk_text_buffer_insert(app->buffer, &it, ins_str, -1);
+            g_free(ins_str);
+        }
+    }
+
+    gtk_text_buffer_end_user_action(app->buffer);
+    return TRUE;
+}
+
+/* Bracket matching highlight */
+
+typedef struct { gunichar open; gunichar close; } BracketPair;
+
+static const BracketPair BPAIRS[] = {
+    { '(', ')' }, { '[', ']' }, { '{', '}' }
+};
+static const gint N_BPAIRS = 3;
+
+static void update_bracket_match(AppWidgets *app) {
+    if (app->bracket_match_tag == NULL) return;
+
+    GtkTextIter buf_s, buf_e;
+    gtk_text_buffer_get_bounds(app->buffer, &buf_s, &buf_e);
+    gtk_text_buffer_remove_tag(app->buffer, app->bracket_match_tag, &buf_s, &buf_e);
+
+    GtkTextMark *ins = gtk_text_buffer_get_insert(app->buffer);
+    GtkTextIter  cur;
+    gtk_text_buffer_get_iter_at_mark(app->buffer, &cur, ins);
+
+    gunichar ch_at = gtk_text_iter_is_end(&cur) ? 0 : gtk_text_iter_get_char(&cur);
+
+    GtkTextIter prev = cur;
+    gunichar ch_before = 0;
+    if (!gtk_text_iter_is_start(&prev)) {
+        gtk_text_iter_backward_char(&prev);
+        ch_before = gtk_text_iter_get_char(&prev);
+    }
+
+    GtkTextIter anchor;
+    gunichar open_ch = 0, close_ch = 0;
+    gboolean forward = FALSE;
+
+    for (gint i = 0; i < N_BPAIRS; i++) {
+        if (ch_at == BPAIRS[i].open)   { anchor = cur;  open_ch = BPAIRS[i].open; close_ch = BPAIRS[i].close; forward = TRUE;  break; }
+        if (ch_at == BPAIRS[i].close)  { anchor = cur;  open_ch = BPAIRS[i].open; close_ch = BPAIRS[i].close; forward = FALSE; break; }
+        if (ch_before == BPAIRS[i].open)  { anchor = prev; open_ch = BPAIRS[i].open; close_ch = BPAIRS[i].close; forward = TRUE;  break; }
+        if (ch_before == BPAIRS[i].close) { anchor = prev; open_ch = BPAIRS[i].open; close_ch = BPAIRS[i].close; forward = FALSE; break; }
+    }
+    if (open_ch == 0) return;
+
+    GtkTextIter search = anchor;
+    GtkTextIter match;
+    gint depth = 1;
+    gboolean found = FALSE;
+
+    if (forward) {
+        while (gtk_text_iter_forward_char(&search)) {
+            gunichar c = gtk_text_iter_get_char(&search);
+            if (c == open_ch)  depth++;
+            if (c == close_ch) { if (--depth == 0) { match = search; found = TRUE; break; } }
+        }
+    } else {
+        while (gtk_text_iter_backward_char(&search)) {
+            gunichar c = gtk_text_iter_get_char(&search);
+            if (c == close_ch) depth++;
+            if (c == open_ch)  { if (--depth == 0) { match = search; found = TRUE; break; } }
+        }
+    }
+
+    if (!found) return;
+
+    GtkTextIter a_end = anchor; gtk_text_iter_forward_char(&a_end);
+    GtkTextIter m_end = match;  gtk_text_iter_forward_char(&m_end);
+    gtk_text_buffer_apply_tag(app->buffer, app->bracket_match_tag, &anchor, &a_end);
+    gtk_text_buffer_apply_tag(app->buffer, app->bracket_match_tag, &match,  &m_end);
+}
+
 /* Keyboard handler */
 
 gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
@@ -472,6 +712,13 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         }
         return FALSE;
     }
+
+    /* ── Block indent / dedent (Tab / Shift+Tab) ── */
+    if (!ctrl && keyval == GDK_KEY_Tab)
+        if (handle_block_indent(app, FALSE)) return TRUE;
+    if (!ctrl && (keyval == GDK_KEY_ISO_Left_Tab ||
+                  (shift && keyval == GDK_KEY_Tab)))
+        if (handle_block_indent(app, TRUE)) return TRUE;
 
     /* ── Auto-close brackets/quotes (disabled when Ctrl is held) ── */
     if (!ctrl && handle_auto_pair(app, keyval)) return TRUE;
@@ -556,6 +803,8 @@ gboolean on_key_pressed(GtkEventControllerKey *controller, guint keyval,
         apply_zoom(app, +1);     return TRUE;
     case GDK_KEY_minus:
         apply_zoom(app, -1);     return TRUE;
+    case GDK_KEY_slash:
+        return handle_comment_toggle(app);
     default:
         return FALSE;
     }

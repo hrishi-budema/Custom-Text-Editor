@@ -42,6 +42,7 @@ struct _TabData {
     GtkTextBuffer    *buffer;
     GtkTextTag       *search_tag;
     GtkTextTag       *current_line_tag;
+    GtkTextTag       *bracket_match_tag;
 
     /* Document model */
     PieceTable       *piece_table;
