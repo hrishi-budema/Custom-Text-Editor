@@ -91,6 +91,13 @@ static void on_auto_save_toggled(GtkCheckButton *check, gpointer user_data) {
     autosave_set_enabled(user_data, gtk_check_button_get_active(check));
 }
 
+static void on_load_more_chunk_changed(GtkSpinButton *spin, gpointer user_data) {
+    set_lazy_load_lines_per_chunk(
+        user_data,
+        (gsize)gtk_spin_button_get_value_as_int(spin)
+    );
+}
+
 /* Widget factories */
 
 static GtkWidget *make_section_label(const gchar *text, GtkWidget *popover) {
@@ -212,6 +219,41 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     gtk_box_append(GTK_BOX(menu_box),
                    gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
 
+    /* ── Loading ── */
+    gtk_box_append(GTK_BOX(menu_box),
+                   make_section_label("Loading", menu_popover));
+    GtkWidget *load_more_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *load_more_label = gtk_label_new("Lines per click");
+    GtkAdjustment *load_more_adjustment = gtk_adjustment_new(
+        (gdouble)app->lazy_load_lines_per_chunk,
+        (gdouble)MIN_LAZY_LOAD_LINES_PER_CHUNK,
+        (gdouble)MAX_LAZY_LOAD_LINES_PER_CHUNK,
+        50.0,
+        250.0,
+        0.0
+    );
+    GtkWidget *load_more_spin =
+        gtk_spin_button_new(load_more_adjustment, 1.0, 0);
+    GtkWidget *load_more_eta_label =
+        gtk_label_new("Open a large file to estimate the next load time.");
+    gtk_widget_add_css_class(load_more_row, "menu-inline-row");
+    gtk_label_set_xalign(GTK_LABEL(load_more_label), 0.0f);
+    gtk_widget_set_hexpand(load_more_label, TRUE);
+    gtk_spin_button_set_numeric(GTK_SPIN_BUTTON(load_more_spin), TRUE);
+    gtk_widget_set_tooltip_text(
+        load_more_spin,
+        "Choose how many lines the Load More button should read at once."
+    );
+    gtk_box_append(GTK_BOX(load_more_row), load_more_label);
+    gtk_box_append(GTK_BOX(load_more_row), load_more_spin);
+    gtk_box_append(GTK_BOX(menu_box), load_more_row);
+    gtk_widget_add_css_class(load_more_eta_label, "menu-hint-label");
+    gtk_label_set_xalign(GTK_LABEL(load_more_eta_label), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(load_more_eta_label), TRUE);
+    gtk_box_append(GTK_BOX(menu_box), load_more_eta_label);
+    gtk_box_append(GTK_BOX(menu_box),
+                   gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+
     /* ── Recent Files ── */
     gtk_box_append(GTK_BOX(menu_box),
                    make_section_label("Recent Files", menu_popover));
@@ -220,6 +262,7 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
 
     /* ── Store recent_files_box on app ── */
     app->recent_files_box = recent_files_box;
+    app->load_more_eta_label = GTK_LABEL(load_more_eta_label);
 
     /* ── Default checkbox states ── */
     gtk_check_button_set_active(GTK_CHECK_BUTTON(autocorrect_check), TRUE);
@@ -247,6 +290,7 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     g_signal_connect(autocorrect_check,  "toggled", G_CALLBACK(on_autocorrect_toggled),      app);
     g_signal_connect(read_only_check,    "toggled", G_CALLBACK(on_read_only_toggled),        app);
     g_signal_connect(auto_save_check,    "toggled", G_CALLBACK(on_auto_save_toggled),        app);
+    g_signal_connect(load_more_spin,     "value-changed", G_CALLBACK(on_load_more_chunk_changed), app);
 
     return menu_button;
 }
