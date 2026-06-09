@@ -207,7 +207,7 @@ GtkWidget *build_hamburger_menu(AppWidgets *app) {
     /* ── Editing ── */
     gtk_box_append(GTK_BOX(menu_box),
                    make_section_label("Editing", menu_popover));
-    GtkWidget *find_in_files_btn = make_item_button("Find in Files…", menu_popover);
+    GtkWidget *find_in_files_btn = make_item_button("Find in Current File…", menu_popover);
     GtkWidget *autocorrect_check = gtk_check_button_new_with_label("Autocorrect");
     GtkWidget *read_only_check   = gtk_check_button_new_with_label("Read Only");
     GtkWidget *auto_save_check   = gtk_check_button_new_with_label("Auto-save");

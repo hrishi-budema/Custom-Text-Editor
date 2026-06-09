@@ -15,10 +15,11 @@ typedef struct {
     AppWidgets *app;
     GtkWindow  *dialog;
     GtkEntry   *query_entry;
-    GtkEntry   *folder_entry;
     GtkCheckButton *case_check;
     GtkListBox *results_list;
     GtkLabel   *summary_label;
+    gchar      *target_path;
+    gchar      *target_display_name;
 } FindInFilesDialogData;
 
 typedef struct {
@@ -131,6 +132,18 @@ static void find_in_files_result_free(gpointer data) {
     g_free(result);
 }
 
+static void find_in_files_dialog_data_free(gpointer data) {
+    FindInFilesDialogData *dialog = data;
+
+    if (dialog == NULL) {
+        return;
+    }
+
+    g_free(dialog->target_path);
+    g_free(dialog->target_display_name);
+    g_free(dialog);
+}
+
 static void clear_results_list(GtkListBox *list_box) {
     GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(list_box));
 
@@ -182,14 +195,6 @@ static gchar *get_initial_find_in_files_query(AppWidgets *app) {
     }
 
     return g_strdup(get_find_text(app));
-}
-
-static gchar *get_initial_find_in_files_folder(AppWidgets *app) {
-    if (app->current_file != NULL) {
-        return g_path_get_dirname(app->current_file);
-    }
-
-    return g_get_current_dir();
 }
 
 static gboolean should_skip_directory(const gchar *name) {
@@ -585,27 +590,23 @@ static void on_find_in_files_row_activated(GtkListBox *list_box,
 static void run_find_in_files_search(FindInFilesDialogData *dialog) {
     gchar *query = g_strstrip(g_strdup(gtk_editable_get_text(
         GTK_EDITABLE(dialog->query_entry))));
-    gchar *folder = g_strstrip(g_strdup(gtk_editable_get_text(
-        GTK_EDITABLE(dialog->folder_entry))));
     gunichar *needle_chars = NULL;
     glong needle_length_long = 0;
-    gchar *canonical_root = NULL;
     gchar *summary = NULL;
     FindInFilesSearchState state;
-    GFile *root_file = NULL;
+    GFile *target_file = NULL;
 
     clear_results_list(dialog->results_list);
 
     if (*query == '\0') {
         gtk_label_set_text(dialog->summary_label, "Enter text to search.");
-        g_free(folder);
         g_free(query);
         return;
     }
 
-    if (*folder == '\0' || !g_file_test(folder, G_FILE_TEST_IS_DIR)) {
-        gtk_label_set_text(dialog->summary_label, "Enter a valid folder path.");
-        g_free(folder);
+    if (dialog->target_path == NULL || dialog->target_path[0] == '\0') {
+        gtk_label_set_text(dialog->summary_label,
+                           "Save the file before using find in current file.");
         g_free(query);
         return;
     }
@@ -614,13 +615,9 @@ static void run_find_in_files_search(FindInFilesDialogData *dialog) {
     if (needle_chars == NULL || needle_length_long <= 0) {
         gtk_label_set_text(dialog->summary_label, "Search text must be valid UTF-8.");
         g_free(needle_chars);
-        g_free(folder);
         g_free(query);
         return;
     }
-
-    canonical_root = g_canonicalize_filename(folder, NULL);
-    root_file = g_file_new_for_path(canonical_root);
 
     memset(&state, 0, sizeof(state));
     state.dialog = dialog;
@@ -628,20 +625,18 @@ static void run_find_in_files_search(FindInFilesDialogData *dialog) {
     state.needle_length = (gsize)needle_length_long;
     state.case_insensitive = gtk_check_button_get_active(dialog->case_check);
     state.needle_text = query;
-    state.root_path = canonical_root;
 
     gtk_label_set_text(dialog->summary_label, "Searching...");
-    search_directory_recursive(root_file, &state);
+    target_file = g_file_new_for_path(dialog->target_path);
+    search_file_for_matches(target_file, &state);
 
     summary = build_find_in_files_summary(&state);
     gtk_label_set_text(dialog->summary_label, summary);
     set_status(dialog->app, summary);
 
     g_free(summary);
-    g_object_unref(root_file);
-    g_free(canonical_root);
+    g_object_unref(target_file);
     g_free(needle_chars);
-    g_free(folder);
     g_free(query);
 }
 
@@ -660,32 +655,39 @@ void open_find_in_files_dialog(AppWidgets *app) {
     GtkWidget *window = gtk_window_new();
     GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     GtkWidget *search_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *folder_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget *query_label = gtk_label_new("Find:");
-    GtkWidget *folder_label = gtk_label_new("Folder:");
+    GtkWidget *scope_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget *query_label = gtk_label_new("Find what:");
+    GtkWidget *scope_label = gtk_label_new("Look in:");
     GtkWidget *query_entry = gtk_entry_new();
-    GtkWidget *folder_entry = gtk_entry_new();
+    GtkWidget *scope_entry = gtk_entry_new();
     GtkWidget *case_check = gtk_check_button_new_with_label("Ignore case");
-    GtkWidget *search_button = gtk_button_new_with_label("Search");
-    GtkWidget *summary_label = gtk_label_new("Search the current folder or point to another one.");
+    GtkWidget *search_button = gtk_button_new_with_label("Find All");
+    GtkWidget *summary_label = gtk_label_new(
+        "Search matches in the current saved document.");
     GtkWidget *scroller = gtk_scrolled_window_new();
     GtkWidget *results_list = gtk_list_box_new();
     gchar *initial_query = get_initial_find_in_files_query(app);
-    gchar *initial_folder = get_initial_find_in_files_folder(app);
+    gchar *scope_text;
 
     dialog->app = app;
     dialog->dialog = GTK_WINDOW(window);
     dialog->query_entry = GTK_ENTRY(query_entry);
-    dialog->folder_entry = GTK_ENTRY(folder_entry);
     dialog->case_check = GTK_CHECK_BUTTON(case_check);
     dialog->results_list = GTK_LIST_BOX(results_list);
     dialog->summary_label = GTK_LABEL(summary_label);
+    dialog->target_path = g_strdup(app->current_file);
+    dialog->target_display_name = get_document_name(app);
 
-    g_object_set_data_full(G_OBJECT(window), "find-in-files-data", dialog, g_free);
+    scope_text = dialog->target_path != NULL
+        ? g_strdup(dialog->target_path)
+        : g_strdup("save the file to search it");
 
-    gtk_window_set_title(GTK_WINDOW(window), "Find in Files");
+    g_object_set_data_full(G_OBJECT(window), "find-in-files-data",
+                           dialog, find_in_files_dialog_data_free);
+
+    gtk_window_set_title(GTK_WINDOW(window), "Find in Current File");
     gtk_window_set_transient_for(GTK_WINDOW(window), app->window);
-    gtk_window_set_default_size(GTK_WINDOW(window), 780, 520);
+    gtk_window_set_default_size(GTK_WINDOW(window), 760, 500);
 
     gtk_widget_set_margin_top(outer, 16);
     gtk_widget_set_margin_bottom(outer, 16);
@@ -693,35 +695,37 @@ void open_find_in_files_dialog(AppWidgets *app) {
     gtk_widget_set_margin_end(outer, 16);
 
     gtk_label_set_xalign(GTK_LABEL(query_label), 0.0f);
-    gtk_label_set_xalign(GTK_LABEL(folder_label), 0.0f);
+    gtk_label_set_xalign(GTK_LABEL(scope_label), 0.0f);
     gtk_label_set_xalign(GTK_LABEL(summary_label), 0.0f);
     gtk_label_set_wrap(GTK_LABEL(summary_label), TRUE);
     gtk_widget_set_hexpand(query_entry, TRUE);
-    gtk_widget_set_hexpand(folder_entry, TRUE);
+    gtk_widget_set_hexpand(scope_entry, TRUE);
     gtk_widget_set_hexpand(scroller, TRUE);
     gtk_widget_set_vexpand(scroller, TRUE);
     gtk_widget_add_css_class(search_button, "suggested-action");
 
     gtk_entry_set_placeholder_text(GTK_ENTRY(query_entry), "Search text");
-    gtk_entry_set_placeholder_text(GTK_ENTRY(folder_entry), "Folder path");
     gtk_editable_set_text(GTK_EDITABLE(query_entry), initial_query);
-    gtk_editable_set_text(GTK_EDITABLE(folder_entry), initial_folder);
+    gtk_editable_set_text(GTK_EDITABLE(scope_entry), scope_text);
+    gtk_editable_set_editable(GTK_EDITABLE(scope_entry), FALSE);
+    gtk_widget_set_can_focus(scope_entry, FALSE);
+    gtk_widget_set_tooltip_text(scope_entry, scope_text);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(case_check),
                                 app->search_case_insensitive);
 
     gtk_box_append(GTK_BOX(search_row), query_label);
     gtk_box_append(GTK_BOX(search_row), query_entry);
     gtk_box_append(GTK_BOX(search_row), case_check);
-    gtk_box_append(GTK_BOX(search_row), search_button);
 
-    gtk_box_append(GTK_BOX(folder_row), folder_label);
-    gtk_box_append(GTK_BOX(folder_row), folder_entry);
+    gtk_box_append(GTK_BOX(scope_row), scope_label);
+    gtk_box_append(GTK_BOX(scope_row), scope_entry);
+    gtk_box_append(GTK_BOX(scope_row), search_button);
 
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), results_list);
     gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(results_list), TRUE);
 
     gtk_box_append(GTK_BOX(outer), search_row);
-    gtk_box_append(GTK_BOX(outer), folder_row);
+    gtk_box_append(GTK_BOX(outer), scope_row);
     gtk_box_append(GTK_BOX(outer), summary_label);
     gtk_box_append(GTK_BOX(outer), scroller);
     gtk_window_set_child(GTK_WINDOW(window), outer);
@@ -730,8 +734,6 @@ void open_find_in_files_dialog(AppWidgets *app) {
                      G_CALLBACK(on_find_in_files_search_clicked), dialog);
     g_signal_connect(query_entry, "activate",
                      G_CALLBACK(on_find_in_files_entry_activate), dialog);
-    g_signal_connect(folder_entry, "activate",
-                     G_CALLBACK(on_find_in_files_entry_activate), dialog);
     g_signal_connect(results_list, "row-activated",
                      G_CALLBACK(on_find_in_files_row_activated), dialog);
 
@@ -739,8 +741,8 @@ void open_find_in_files_dialog(AppWidgets *app) {
     gtk_widget_grab_focus(query_entry);
     gtk_editable_select_region(GTK_EDITABLE(query_entry), 0, -1);
 
-    g_free(initial_folder);
     g_free(initial_query);
+    g_free(scope_text);
 }
 
 void search_find_next(AppWidgets *app) {
