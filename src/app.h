@@ -16,8 +16,12 @@ typedef struct _PieceTable PieceTable;
 typedef struct _UndoHistory UndoHistory;
 
 enum {
-    /** Number of lines loaded at a time when reading large files lazily. */
-    LAZY_LOAD_LINES_PER_CHUNK = 200
+    /** Default number of lines loaded at a time when reading large files lazily. */
+    DEFAULT_LAZY_LOAD_LINES_PER_CHUNK = 200,
+    /** Lower bound exposed in the UI for lazy-loading chunk size. */
+    MIN_LAZY_LOAD_LINES_PER_CHUNK = 50,
+    /** Upper bound exposed in the UI for lazy-loading chunk size. */
+    MAX_LAZY_LOAD_LINES_PER_CHUNK = 10000
 };
 
 /** Actions that may be deferred until unsaved changes are resolved. */
@@ -54,6 +58,7 @@ typedef struct {
     gboolean       highlight_line;
     gboolean       read_only;
     gboolean       search_case_insensitive;
+    gsize          lazy_load_lines_per_chunk;
     GPtrArray     *recent_files;
     GtkWidget     *recent_files_box;
 
@@ -94,6 +99,7 @@ typedef struct {
 void free_app_widgets(gpointer data);
 void set_status(AppWidgets *app, const char *message);
 void set_load_more_available(AppWidgets *app, gboolean available);
+void set_lazy_load_lines_per_chunk(AppWidgets *app, gsize lines);
 void clear_lazy_loader(AppWidgets *app);
 gchar *get_document_name(AppWidgets *app);
 void update_window_title(AppWidgets *app);

@@ -185,6 +185,16 @@ void set_load_more_available(AppWidgets *app, gboolean available) {
     }
 }
 
+void set_lazy_load_lines_per_chunk(AppWidgets *app, gsize lines) {
+    gsize clamped_lines = CLAMP(lines,
+                                (gsize)MIN_LAZY_LOAD_LINES_PER_CHUNK,
+                                (gsize)MAX_LAZY_LOAD_LINES_PER_CHUNK);
+
+    app->lazy_load_lines_per_chunk = clamped_lines;
+    set_load_more_available(app, app->lazy_stream != NULL);
+    set_status(app, "Load More chunk size updated.");
+}
+
 void clear_lazy_loader(AppWidgets *app) {
     if (app->lazy_stream != NULL) {
         fclose(app->lazy_stream);
@@ -361,7 +371,7 @@ gboolean load_next_chunk(AppWidgets *app, gboolean update_status) {
 
     chunk = g_string_new(NULL);
 
-    while (chunk_line_count < LAZY_LOAD_LINES_PER_CHUNK) {
+    while (chunk_line_count < app->lazy_load_lines_per_chunk) {
         ssize_t length = getline(&line, &capacity, app->lazy_stream);
 
         if (length < 0) {

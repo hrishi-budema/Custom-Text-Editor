@@ -68,6 +68,7 @@ void features_init(AppWidgets *app) {
     app->word_wrap        = FALSE;
     app->highlight_line   = FALSE;
     app->read_only        = FALSE;
+    app->lazy_load_lines_per_chunk = DEFAULT_LAZY_LOAD_LINES_PER_CHUNK;
     app->recent_files     = g_ptr_array_new_with_free_func(g_free);
     app->auto_save_enabled  = TRUE;
     app->auto_save_timer_id =
