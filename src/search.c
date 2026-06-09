@@ -20,6 +20,8 @@ typedef struct {
     GtkLabel   *summary_label;
     gchar      *target_path;
     gchar      *target_display_name;
+    TabData    *target_tab;
+    gboolean    use_live_buffer;
 } FindInFilesDialogData;
 
 typedef struct {
@@ -164,6 +166,20 @@ static gboolean current_tab_is_blank(AppWidgets *app) {
 
     gtk_text_buffer_get_bounds(app->buffer, &start, &end);
     return gtk_text_iter_equal(&start, &end);
+}
+
+static gint find_tab_index_by_pointer(AppWidgets *app, TabData *target) {
+    if (target == NULL) {
+        return -1;
+    }
+
+    for (guint i = 0; i < app->tabs->len; i++) {
+        if (g_ptr_array_index(app->tabs, i) == target) {
+            return (gint)i;
+        }
+    }
+
+    return -1;
 }
 
 static gint find_reusable_tab_for_file(AppWidgets *app, const gchar *path) {
@@ -355,6 +371,46 @@ static gboolean scan_line_for_matches(FindInFilesSearchState *state,
     return found_match;
 }
 
+static gboolean ensure_document_fully_loaded(AppWidgets *app) {
+    while (app->lazy_stream != NULL) {
+        if (!load_next_chunk(app, FALSE)) {
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
+
+static void search_buffer_for_matches(GtkTextBuffer *buffer, const gchar *path,
+                                      FindInFilesSearchState *state) {
+    gboolean file_had_match = FALSE;
+    gint line_count = gtk_text_buffer_get_line_count(buffer);
+
+    state->files_scanned++;
+
+    for (gint line = 0; line < line_count && !state->hit_result_limit; line++) {
+        GtkTextIter start, end;
+        gchar *line_text;
+
+        gtk_text_buffer_get_iter_at_line(buffer, &start, line);
+        end = start;
+
+        if (!gtk_text_iter_ends_line(&end)) {
+            gtk_text_iter_forward_to_line_end(&end);
+        }
+
+        line_text = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+        if (scan_line_for_matches(state, path, line + 1, line_text)) {
+            file_had_match = TRUE;
+        }
+        g_free(line_text);
+    }
+
+    if (file_had_match) {
+        state->files_with_matches++;
+    }
+}
+
 static void search_file_for_matches(GFile *file, FindInFilesSearchState *state) {
     gchar *path = g_file_get_path(file);
     FILE *stream;
@@ -512,20 +568,33 @@ static void on_find_in_files_row_activated(GtkListBox *list_box,
         return;
     }
 
-    reusable_tab_idx = find_reusable_tab_for_file(app, result->path);
+    reusable_tab_idx = find_tab_index_by_pointer(app, dialog->target_tab);
 
-    if (reusable_tab_idx >= 0) {
-        if (reusable_tab_idx != app->current_tab_idx) {
-            tab_switch(app, reusable_tab_idx);
-            gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook),
-                                          reusable_tab_idx);
+    if (reusable_tab_idx >= 0 && reusable_tab_idx != app->current_tab_idx) {
+        tab_switch(app, reusable_tab_idx);
+        gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook),
+                                      reusable_tab_idx);
+    } else if (reusable_tab_idx < 0 && result->path != NULL) {
+        reusable_tab_idx = find_reusable_tab_for_file(app, result->path);
+
+        if (reusable_tab_idx >= 0) {
+            if (reusable_tab_idx != app->current_tab_idx) {
+                tab_switch(app, reusable_tab_idx);
+                gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook),
+                                              reusable_tab_idx);
+            }
+        } else if (!current_tab_is_blank(app)) {
+            tab_new(app);
         }
-    } else if (!current_tab_is_blank(app)) {
-        tab_new(app);
+
+        if (reusable_tab_idx < 0) {
+            load_file_into_buffer_path(app, result->path);
+        }
     }
 
-    if (reusable_tab_idx < 0) {
-        load_file_into_buffer_path(app, result->path);
+    if (reusable_tab_idx < 0 && result->path == NULL) {
+        set_status(app, "The searched document is no longer open.");
+        return;
     }
 
     gtk_editable_set_text(GTK_EDITABLE(app->find_entry), result->needle);
@@ -533,14 +602,14 @@ static void on_find_in_files_row_activated(GtkListBox *list_box,
 
     if (reveal_match(app, result->line_number,
                      result->column_number, result->needle_chars)) {
-        gchar *status = g_strdup_printf("Opened %s at line %d, column %d.",
-                                        result->path,
+        gchar *status = g_strdup_printf("%s: line %d, column %d.",
+                                        dialog->target_display_name,
                                         result->line_number,
                                         result->column_number);
         set_status(app, status);
         g_free(status);
     } else {
-        set_status(app, "Opened file, but the match could not be highlighted.");
+        set_status(app, "The match could not be highlighted.");
     }
 
     gtk_window_present(app->window);
@@ -554,6 +623,7 @@ static void run_find_in_files_search(FindInFilesDialogData *dialog) {
     gchar *summary = NULL;
     FindInFilesSearchState state;
     GFile *target_file = NULL;
+    gint target_idx = -1;
 
     clear_results_list(dialog->results_list);
 
@@ -587,15 +657,50 @@ static void run_find_in_files_search(FindInFilesDialogData *dialog) {
     state.document_label = dialog->target_display_name;
 
     gtk_label_set_text(dialog->summary_label, "Searching...");
-    target_file = g_file_new_for_path(dialog->target_path);
-    search_file_for_matches(target_file, &state);
+
+    if (dialog->use_live_buffer) {
+        target_idx = find_tab_index_by_pointer(dialog->app, dialog->target_tab);
+
+        if (target_idx < 0) {
+            summary = g_strdup("The searched document is no longer open.");
+            gtk_label_set_text(dialog->summary_label, summary);
+            set_status(dialog->app, summary);
+            g_free(summary);
+            g_free(needle_chars);
+            g_free(query);
+            return;
+        }
+
+        if (target_idx != dialog->app->current_tab_idx) {
+            tab_switch(dialog->app, target_idx);
+            gtk_notebook_set_current_page(GTK_NOTEBOOK(dialog->app->notebook),
+                                          target_idx);
+        }
+
+        if (!ensure_document_fully_loaded(dialog->app)) {
+            summary = g_strdup("The current document could not be fully loaded for searching.");
+            gtk_label_set_text(dialog->summary_label, summary);
+            set_status(dialog->app, summary);
+            g_free(summary);
+            g_free(needle_chars);
+            g_free(query);
+            return;
+        }
+
+        search_buffer_for_matches(dialog->app->buffer, dialog->target_path, &state);
+    } else {
+        target_file = g_file_new_for_path(dialog->target_path);
+        search_file_for_matches(target_file, &state);
+    }
 
     summary = build_find_in_files_summary(&state);
     gtk_label_set_text(dialog->summary_label, summary);
     set_status(dialog->app, summary);
 
     g_free(summary);
-    g_object_unref(target_file);
+    if (target_file != NULL) {
+        g_object_unref(target_file);
+    }
     g_free(needle_chars);
     g_free(query);
 }
@@ -623,7 +728,7 @@ void open_find_in_files_dialog(AppWidgets *app) {
     GtkWidget *case_check = gtk_check_button_new_with_label("Ignore case");
     GtkWidget *search_button = gtk_button_new_with_label("Find All");
     GtkWidget *summary_label = gtk_label_new(
-        "Search matches in the current saved document.");
+        "Search every match in the current document. Click a result to jump to it.");
     GtkWidget *scroller = gtk_scrolled_window_new();
     GtkWidget *results_list = gtk_list_box_new();
     gchar *initial_query = get_initial_find_in_files_query(app);
@@ -637,10 +742,15 @@ void open_find_in_files_dialog(AppWidgets *app) {
     dialog->summary_label = GTK_LABEL(summary_label);
     dialog->target_path = g_strdup(app->current_file);
     dialog->target_display_name = get_document_name(app);
+    dialog->target_tab =
+        (app->current_tab_idx >= 0 && app->current_tab_idx < (gint)app->tabs->len)
+        ? g_ptr_array_index(app->tabs, app->current_tab_idx)
+        : NULL;
+    dialog->use_live_buffer = (app->current_file == NULL || app->is_modified);
 
     scope_text = dialog->target_path != NULL
         ? g_strdup(dialog->target_path)
-        : g_strdup("save the file to search it");
+        : g_strdup_printf("%s (current unsaved tab)", dialog->target_display_name);
 
     g_object_set_data_full(G_OBJECT(window), "find-in-files-data",
                            dialog, find_in_files_dialog_data_free);
