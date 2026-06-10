@@ -15,6 +15,10 @@
 typedef struct _PieceTable PieceTable;
 typedef struct _UndoHistory UndoHistory;
 typedef struct _AppWidgets AppWidgets;
+/**
+ * Called after each lazy-load chunk while a long-running operation is in progress.
+ * Return `TRUE` to stop loading because the caller has seen enough data.
+ */
 typedef gboolean (*LazyLoadChunkObserver)(AppWidgets *app,
                                           gsize previous_loaded_line_count,
                                           gint previous_char_count,
@@ -115,56 +119,103 @@ struct _AppWidgets {
     guint             auto_save_timer_id;
 };
 
+/** Free the shared application state stored on the main window. */
 void free_app_widgets(gpointer data);
+/** Update the status bar message shown at the bottom of the window. */
 void set_status(AppWidgets *app, const char *message);
+/** Enable or disable the `Load More` controls for the active tab. */
 void set_load_more_available(AppWidgets *app, gboolean available);
+/** Clamp and store the number of lines loaded per lazy-load step. */
 void set_lazy_load_lines_per_chunk(AppWidgets *app, gsize lines);
+/** Close and discard the active lazy-load stream, if one is open. */
 void clear_lazy_loader(AppWidgets *app);
+/** Return the current document name as a newly allocated string. */
 gchar *get_document_name(AppWidgets *app);
+/** Refresh the main window title and active tab label from current file state. */
 void update_window_title(AppWidgets *app);
+/** Replace the current file path, handling the self-assignment case safely. */
 void set_current_file_path(AppWidgets *app, const gchar *path);
+/** Mark the current document as modified or clean and refresh the title. */
 void set_modified(AppWidgets *app, gboolean modified);
+/** Reset the active tab back to a blank untitled document. */
 void create_new_document(AppWidgets *app);
+/** Close the main window after marking that the close was intentional. */
 void close_application(AppWidgets *app);
 
+/**
+ * Save the active buffer to disk.
+ * If sparse view is active, this first restores a normal full-file view.
+ *
+ * @return `TRUE` when the file was written successfully.
+ */
 gboolean save_buffer_to_file_path(AppWidgets *app, const gchar *path);
+/** Load one lazy chunk from the active file into the current buffer. */
 gboolean load_next_chunk(AppWidgets *app, gboolean update_status);
+/**
+ * Keep loading chunks until the stream ends, the observer asks to stop,
+ * or the user cancels the progress dialog.
+ *
+ * @return `TRUE` when the operation finished or stopped cleanly.
+ */
 gboolean load_chunks_with_progress(AppWidgets *app,
                                    const gchar *operation,
                                    LazyLoadChunkObserver observer,
                                    gpointer user_data,
                                    gboolean *cancelled);
+/** Ensure that at least `target_line` has been loaded into a normal buffer view. */
 gboolean ensure_line_loaded(AppWidgets *app,
                             gsize target_line,
                             const gchar *operation,
                             gboolean *cancelled);
+/** Load the rest of the file with a progress dialog if needed. */
 gboolean ensure_full_file_loaded_interactive(AppWidgets *app,
                                              const gchar *operation,
                                              gboolean *cancelled);
+/**
+ * Move to a target line without forcing the editor to load every earlier line.
+ * This may switch into sparse read-only mode for large jumps.
+ */
 gboolean goto_line_windowed(AppWidgets *app,
                             gsize target_line,
                             const gchar *operation,
                             gboolean *cancelled);
+/**
+ * Restore a regular file view from sparse mode.
+ * When `load_entire_file` is true, the whole file is loaded before returning.
+ */
 gboolean ensure_normal_file_view(AppWidgets *app,
                                  gboolean load_entire_file,
                                  const gchar *operation,
                                  gboolean *cancelled);
+/** Shift the sparse window when the user scrolls past the loaded region. */
 void maybe_shift_virtual_window_for_scroll(AppWidgets *app,
                                            GtkAdjustment *adjustment);
+/** Open a file path into the active tab, using lazy loading when possible. */
 void load_file_into_buffer_path(AppWidgets *app, const gchar *path);
+/** Rebuild the piece table from the current visible buffer contents. */
 void sync_piece_table_with_buffer(AppWidgets *app);
 
+/** Undo the most recent editable change. */
 void perform_undo(AppWidgets *app);
+/** Redo the next change in the redo stack. */
 void perform_redo(AppWidgets *app);
 
+/** Continue an action that was deferred while prompting about unsaved changes. */
 void continue_pending_action(AppWidgets *app);
+/** Show the file-open dialog for the active window. */
 void show_open_dialog(AppWidgets *app);
+/** Show a save dialog using the supplied window title. */
 void show_save_dialog(AppWidgets *app, const char *title);
+/** Run an action immediately or defer it until unsaved changes are resolved. */
 void run_or_defer_action(AppWidgets *app, PendingAction action);
+/** Ask the user what to do with unsaved changes before continuing an action. */
 void show_unsaved_changes_dialog(AppWidgets *app, PendingAction action);
 
+/** Refresh the line, column, word, and line-count summary for the status bar. */
 void update_stats(AppWidgets *app);
+/** Show the dialog that jumps to a specific line number. */
 void goto_line_dialog(AppWidgets *app);
+/** Build the main window, wire up signals, and present the editor UI. */
 void activate(GtkApplication *application, gpointer user_data);
 
 #endif
