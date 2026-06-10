@@ -41,6 +41,9 @@ struct _TabData {
     /* Buffer & text tags */
     GtkTextBuffer    *buffer;
     GtkTextTag       *search_tag;
+    gboolean          has_search_match;
+    gint              search_match_start_offset;
+    gint              search_match_end_offset;
     GtkTextTag       *current_line_tag;
     GtkTextTag       *bracket_match_tag;
 
@@ -57,7 +60,14 @@ struct _TabData {
     gboolean          ignore_history;
     gboolean          allow_window_close;
     gsize             loaded_line_count;
+    gsize             buffer_first_line_number;
     gdouble           lazy_load_measured_seconds;
+    GArray           *line_index_offsets;
+    goffset           line_index_scan_offset;
+    gboolean          line_index_complete;
+    gboolean          virtual_window_active;
+    gboolean          virtual_window_forced_read_only;
+    gboolean          read_only_before_virtual_window;
     gboolean          has_file_size;
     goffset           current_file_size_bytes;
     gboolean          has_total_ram;

@@ -16,6 +16,9 @@ static void tab_save(TabData *t, AppWidgets *app) {
     t->text_view               = app->text_view;
     t->line_number_area        = app->line_number_area;
     t->search_tag              = app->search_tag;
+    t->has_search_match        = app->has_search_match;
+    t->search_match_start_offset = app->search_match_start_offset;
+    t->search_match_end_offset = app->search_match_end_offset;
     t->current_line_tag        = app->current_line_tag;
     t->bracket_match_tag       = app->bracket_match_tag;
     t->piece_table             = app->piece_table;
@@ -28,7 +31,14 @@ static void tab_save(TabData *t, AppWidgets *app) {
     t->ignore_buffer_changes   = app->ignore_buffer_changes;
     t->allow_window_close      = app->allow_window_close;
     t->loaded_line_count       = app->loaded_line_count;
+    t->buffer_first_line_number = app->buffer_first_line_number;
     t->lazy_load_measured_seconds = app->lazy_load_measured_seconds;
+    t->line_index_offsets      = app->line_index_offsets;
+    t->line_index_scan_offset  = app->line_index_scan_offset;
+    t->line_index_complete     = app->line_index_complete;
+    t->virtual_window_active   = app->virtual_window_active;
+    t->virtual_window_forced_read_only = app->virtual_window_forced_read_only;
+    t->read_only_before_virtual_window = app->read_only_before_virtual_window;
     t->has_file_size           = app->has_file_size;
     t->current_file_size_bytes = app->current_file_size_bytes;
     t->has_total_ram           = app->has_total_ram;
@@ -46,10 +56,19 @@ static void tab_save(TabData *t, AppWidgets *app) {
 
 /* Copy TabData → live app convenience fields (called after switching to). */
 static void tab_load(AppWidgets *app, TabData *t) {
+    if (app->virtual_scroll_resume_id != 0) {
+        g_source_remove(app->virtual_scroll_resume_id);
+        app->virtual_scroll_resume_id = 0;
+    }
+
+    app->suppress_virtual_scroll_loading = FALSE;
     app->buffer                  = t->buffer;
     app->text_view               = t->text_view;
     app->line_number_area        = t->line_number_area;
     app->search_tag              = t->search_tag;
+    app->has_search_match        = t->has_search_match;
+    app->search_match_start_offset = t->search_match_start_offset;
+    app->search_match_end_offset = t->search_match_end_offset;
     app->current_line_tag        = t->current_line_tag;
     app->bracket_match_tag       = t->bracket_match_tag;
     app->piece_table             = t->piece_table;
@@ -62,7 +81,14 @@ static void tab_load(AppWidgets *app, TabData *t) {
     app->ignore_buffer_changes   = t->ignore_buffer_changes;
     app->allow_window_close      = t->allow_window_close;
     app->loaded_line_count       = t->loaded_line_count;
+    app->buffer_first_line_number = t->buffer_first_line_number;
     app->lazy_load_measured_seconds = t->lazy_load_measured_seconds;
+    app->line_index_offsets      = t->line_index_offsets;
+    app->line_index_scan_offset  = t->line_index_scan_offset;
+    app->line_index_complete     = t->line_index_complete;
+    app->virtual_window_active   = t->virtual_window_active;
+    app->virtual_window_forced_read_only = t->virtual_window_forced_read_only;
+    app->read_only_before_virtual_window = t->read_only_before_virtual_window;
     app->has_file_size           = t->has_file_size;
     app->current_file_size_bytes = t->current_file_size_bytes;
     app->has_total_ram           = t->has_total_ram;
@@ -96,7 +122,15 @@ static void tab_connect_signals(AppWidgets *app) {
 /* Per-tab scroll → gutter refresh. user_data is the tab's line_number_area. */
 static void on_tab_scroll_changed(GtkAdjustment *adj, gpointer user_data) {
     (void)adj;
-    gtk_widget_queue_draw(GTK_WIDGET(user_data));
+    GtkWidget *line_number_area = GTK_WIDGET(user_data);
+    AppWidgets *app =
+        g_object_get_data(G_OBJECT(line_number_area), "tab-app");
+
+    gtk_widget_queue_draw(line_number_area);
+
+    if (app != NULL && app->line_number_area == line_number_area) {
+        maybe_shift_virtual_window_for_scroll(app, adj);
+    }
 }
 
 /* Tab header: close button */
@@ -276,6 +310,7 @@ TabData *tab_new(AppWidgets *app) {
     GtkWidget *line_number_area = gtk_drawing_area_new();
     gtk_widget_add_css_class(line_number_area, "line-numbers");
     gtk_widget_set_size_request(line_number_area, 52, -1);
+    g_object_set_data(G_OBJECT(line_number_area), "tab-app", app);
 
     GtkWidget *scroller = gtk_scrolled_window_new();
     gtk_widget_set_hexpand(scroller, TRUE);
@@ -307,7 +342,11 @@ TabData *tab_new(AppWidgets *app) {
     GtkTextTag *search_tag =
         gtk_text_buffer_create_tag(buffer, "search-match",
                                     "background", "#FFFF00",
-                                    "foreground", "#000000", NULL);
+                                    "background-full-height", TRUE,
+                                    "foreground", "#000000",
+                                    "underline", PANGO_UNDERLINE_SINGLE,
+                                    "weight", PANGO_WEIGHT_BOLD,
+                                    NULL);
     GtkTextTag *bracket_match_tag =
         gtk_text_buffer_create_tag(buffer, "bracket-match",
                                     "background", "#ffd700",
@@ -320,6 +359,9 @@ TabData *tab_new(AppWidgets *app) {
     t->line_number_area    = line_number_area;
     t->buffer              = buffer;
     t->search_tag          = search_tag;
+    t->has_search_match    = FALSE;
+    t->search_match_start_offset = -1;
+    t->search_match_end_offset = -1;
     t->current_line_tag    = current_line_tag;
     t->bracket_match_tag   = bracket_match_tag;
     t->piece_table         = piece_table_new();
@@ -328,6 +370,7 @@ TabData *tab_new(AppWidgets *app) {
     t->syntax_highlight    = TRUE;
     t->highlight_lang      = 0; /* HL_NONE */
     t->is_modified         = FALSE;
+    t->buffer_first_line_number = 1;
 
     /* Per-tab rename context (shared across all rename callbacks) */
     TabCtx *ctx = g_new(TabCtx, 1);
@@ -460,6 +503,7 @@ static void tab_free_doc(TabData *t) {
     if (t->lazy_stream)         fclose(t->lazy_stream);
     if (t->current_file)        g_free(t->current_file);
     if (t->pending_recent_file) g_free(t->pending_recent_file);
+    if (t->line_index_offsets)  g_array_free(t->line_index_offsets, TRUE);
     if (t->piece_table)         piece_table_free(t->piece_table);
     if (t->rendered_text_cache) g_string_free(t->rendered_text_cache, TRUE);
     if (t->history)             history_free(t->history);
