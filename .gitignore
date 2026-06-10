@@ -1,4 +1,19 @@
 build/
 build-wsl/
+
+# Local data dumps and imported project materials
 *.csv
 *.txt
+documents/
+1GB.bin
+src.zip
+
+# Editor and IDE noise
+.vscode/
+
+# Local helper and scratch files
+docs
+stuff.md
+test.c
+test.js
+test.py

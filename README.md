@@ -163,6 +163,31 @@ make
 
 > **Not sure where the project root is?** Run `find ~ -name CMakeLists.txt 2>/dev/null` and use the path that is *not* inside `src/`.
 
+## Tests
+
+The repository includes lightweight non-UI tests that can be run with `ctest`:
+
+- `core_tests`
+  Validates the `piece_table` and `history` modules and prints simple timing data for append/build and undo-stack operations.
+- `file_io_tests`
+  Verifies that a file can be created, written, reopened, and checked for exact content.
+
+From the project root:
+
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+To see the timing output from the benchmark-style checks directly:
+
+```bash
+./build/tests/core_tests -v
+```
+
+Those timing lines are useful for report or presentation screenshots because they show both correctness and a rough performance baseline for the editor's core data structures.
+
 ## Large Files
 
 Files are opened incrementally rather than read fully into memory. When you open a large file the editor loads the first 200 lines and shows a **Load More** button to append the next chunk on demand.
