@@ -12,17 +12,80 @@
 static gboolean handle_block_indent(AppWidgets *app, gboolean dedent);
 static gboolean handle_comment_toggle(AppWidgets *app);
 static void     update_bracket_match(AppWidgets *app);
+static void configure_line_number_layout(AppWidgets *app, PangoLayout *layout);
+static gint get_line_number_area_width(AppWidgets *app, gint digits);
 
 /* Stats */
+
+static void configure_line_number_layout(AppWidgets *app, PangoLayout *layout) {
+    PangoFontDescription *desc = pango_font_description_new();
+
+    pango_font_description_set_family(
+        desc,
+        app->font_family != NULL ? app->font_family : "Monospace"
+    );
+    pango_font_description_set_size(desc, MAX(app->font_size, 6) * PANGO_SCALE);
+    pango_layout_set_font_description(layout, desc);
+    pango_font_description_free(desc);
+}
+
+static gint get_line_number_area_width(AppWidgets *app, gint digits) {
+    PangoLayout *layout;
+    gchar *sample;
+    gint width = 52;
+    gint text_width = 0;
+    gint text_height = 0;
+
+    if (app->text_view == NULL) {
+        return width;
+    }
+
+    layout = gtk_widget_create_pango_layout(GTK_WIDGET(app->text_view), NULL);
+    configure_line_number_layout(app, layout);
+    sample = g_strnfill(MAX(digits, 1), '8');
+    pango_layout_set_text(layout, sample, -1);
+    pango_layout_get_pixel_size(layout, &text_width, &text_height);
+    width = MAX(width, text_width + 16);
+    g_free(sample);
+    g_object_unref(layout);
+    return width;
+}
 
 void update_stats(AppWidgets *app) {
     GtkTextMark *insert = gtk_text_buffer_get_insert(app->buffer);
     GtkTextIter  cursor;
+    const gchar *line_suffix = "";
+    gsize visible_line_count;
+    gsize gutter_last_line;
+    gint gutter_digits = 1;
     gtk_text_buffer_get_iter_at_mark(app->buffer, &cursor, insert);
 
-    gint line        = gtk_text_iter_get_line(&cursor) + 1;
+    gint line        = gtk_text_iter_get_line(&cursor) + (gint)app->buffer_first_line_number;
     gint col         = gtk_text_iter_get_line_offset(&cursor) + 1;
     gint total_lines = gtk_text_buffer_get_line_count(app->buffer);
+
+    if (app->virtual_window_active) {
+        if (app->line_index_complete && app->line_index_offsets != NULL) {
+            total_lines = (gint)app->line_index_offsets->len;
+        } else {
+            total_lines += (gint)app->buffer_first_line_number - 1;
+            line_suffix = "+";
+        }
+    }
+
+    visible_line_count = MAX((gsize)gtk_text_buffer_get_line_count(app->buffer), (gsize)1);
+    gutter_last_line = app->buffer_first_line_number + visible_line_count - 1;
+
+    while (gutter_last_line >= 10) {
+        gutter_last_line /= 10;
+        gutter_digits++;
+    }
+
+    if (app->line_number_area != NULL) {
+        gtk_widget_set_size_request(app->line_number_area,
+                                    get_line_number_area_width(app, gutter_digits),
+                                    -1);
+    }
 
     GtkTextIter bstart, bend;
     gtk_text_buffer_get_bounds(app->buffer, &bstart, &bend);
@@ -40,10 +103,12 @@ void update_stats(AppWidgets *app) {
     g_free(text);
 
     gchar *stats = g_strdup_printf(
-        "Ln %d, Col %d  |  %d %s  |  %d %s",
+        "Ln %d, Col %d  |  %d %s  |  %d%s %s",
         line, col,
         words, words == 1 ? "word" : "words",
-        total_lines, total_lines == 1 ? "line" : "lines");
+        total_lines,
+        line_suffix,
+        (total_lines == 1 && line_suffix[0] == '\0') ? "line" : "lines");
     gtk_label_set_text(app->stats_label, stats);
     g_free(stats);
 }
@@ -58,6 +123,7 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
     GtkAdjustment *vadj =
         gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
     gdouble scroll_y = gtk_adjustment_get_value(vadj);
+    gdouble content_top_offset = (gdouble)gtk_text_view_get_top_margin(view);
 
     if (app->dark_mode) {
         cairo_set_source_rgb(cr, 0.18, 0.18, 0.18);
@@ -80,19 +146,18 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
 
     PangoLayout *layout =
         gtk_widget_create_pango_layout(GTK_WIDGET(view), NULL);
-    PangoFontDescription *desc =
-        pango_font_description_from_string("Monospace 9");
-    pango_layout_set_font_description(layout, desc);
-    pango_font_description_free(desc);
+    configure_line_number_layout(app, layout);
 
     while (TRUE) {
         gint y, line_height;
+        gdouble draw_y;
         gtk_text_view_get_line_yrange(view, &iter, &y, &line_height);
-        gdouble draw_y = (gdouble)y - scroll_y;
+        draw_y = (gdouble)y - scroll_y;
         if (draw_y >= (gdouble)height) break;
 
-        gchar *num = g_strdup_printf("%d",
-                                      gtk_text_iter_get_line(&iter) + 1);
+        gchar *num = g_strdup_printf("%zu",
+                                     app->buffer_first_line_number +
+                                     (gsize)gtk_text_iter_get_line(&iter));
         pango_layout_set_text(layout, num, -1);
         g_free(num);
 
@@ -104,7 +169,8 @@ void draw_line_numbers(GtkDrawingArea *area, cairo_t *cr,
             cairo_set_source_rgb(cr, 0.65, 0.65, 0.65);
         else
             cairo_set_source_rgb(cr, 0.47, 0.47, 0.47);
-        cairo_move_to(cr, (gdouble)(width - tw - 8), draw_y + 2.0);
+        cairo_move_to(cr, (gdouble)(width - tw - 8),
+                      draw_y + content_top_offset);
         pango_cairo_show_layout(cr, layout);
 
         if (!gtk_text_iter_forward_line(&iter)) break;
@@ -127,6 +193,9 @@ void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
     (void)buffer;
     AppWidgets *app = user_data;
     if (app->ignore_buffer_changes) return;
+    app->has_search_match = FALSE;
+    app->search_match_start_offset = -1;
+    app->search_match_end_offset = -1;
     sync_piece_table_with_buffer(app);
     set_modified(app, TRUE);
     update_stats(app);
@@ -241,16 +310,42 @@ typedef struct {
 } GotoLineData;
 
 static void do_goto_line(GotoLineData *data) {
-    gint line_num = (gint)gtk_spin_button_get_value(data->spin) - 1;
-    gint total    = gtk_text_buffer_get_line_count(data->app->buffer);
+    gsize requested_line = (gsize)MAX(gtk_spin_button_get_value_as_int(data->spin), 1);
+    gboolean cancelled = FALSE;
+    gsize visible_start;
+    gsize visible_end;
+
+    if (!goto_line_windowed(data->app, requested_line,
+                            "Loading the requested line...", &cancelled)) {
+        set_status(data->app, "Go to Line canceled.");
+        return;
+    }
+
+    visible_start = data->app->buffer_first_line_number;
+    visible_end = visible_start +
+                  (gsize)MAX(gtk_text_buffer_get_line_count(data->app->buffer), 1) - 1;
+
+    gint line_num = (gint)(requested_line - visible_start);
+    gint total    = MAX(gtk_text_buffer_get_line_count(data->app->buffer), 1);
     line_num = CLAMP(line_num, 0, total - 1);
 
     GtkTextIter iter;
     gtk_text_buffer_get_iter_at_line(data->app->buffer, &iter, line_num);
     gtk_text_buffer_place_cursor(data->app->buffer, &iter);
     gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(data->app->text_view),
-                                  &iter, 0.1, FALSE, 0.0, 0.5);
+                                  &iter, 0.0, TRUE, 0.0, 0.15);
     gtk_widget_grab_focus(data->app->text_view);
+
+    if (requested_line > visible_end) {
+        gchar *message = g_strdup_printf(
+            "Line %zu is past the end of the file. Moved to line %zu.",
+            requested_line,
+            visible_end
+        );
+        set_status(data->app, message);
+        g_free(message);
+    }
+
     gtk_window_destroy(data->dialog);
 }
 
@@ -278,19 +373,22 @@ void goto_line_dialog(AppWidgets *app) {
     gtk_widget_set_margin_start(outer, 16);
     gtk_widget_set_margin_end(outer, 16);
 
-    gint total = MAX(gtk_text_buffer_get_line_count(app->buffer), 1);
+    gdouble max_line = (app->lazy_stream != NULL || app->virtual_window_active)
+                       ? (gdouble)G_MAXINT
+                       : (gdouble)MAX(gtk_text_buffer_get_line_count(app->buffer), 1);
     GtkWidget *lbl  = gtk_label_new("Line number:");
     gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
 
     GtkWidget *spin =
-        gtk_spin_button_new_with_range(1.0, (gdouble)total, 1.0);
+        gtk_spin_button_new_with_range(1.0, max_line, 1.0);
     gtk_spin_button_set_digits(GTK_SPIN_BUTTON(spin), 0);
 
     GtkTextMark *ins = gtk_text_buffer_get_insert(app->buffer);
     GtkTextIter  cur;
     gtk_text_buffer_get_iter_at_mark(app->buffer, &cur, ins);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin),
-                               (gdouble)(gtk_text_iter_get_line(&cur) + 1));
+                               (gdouble)(app->buffer_first_line_number +
+                               (gsize)gtk_text_iter_get_line(&cur)));
 
     GtkWidget *btn_row  = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *cancel_b = gtk_button_new_with_label("Cancel");
