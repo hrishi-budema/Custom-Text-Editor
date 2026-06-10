@@ -1,10 +1,22 @@
 #include "features.h"
 #include "highlight.h"
+#include "tabs.h"
 
 #include <pango/pangocairo.h>
 #include <string.h>
 
 #define RECENT_MAX 10
+
+static void refresh_font_dependent_widgets(AppWidgets *app) {
+    guint i;
+
+    update_stats(app);
+
+    for (i = 0; app->tabs != NULL && i < app->tabs->len; i++) {
+        TabData *tab = g_ptr_array_index(app->tabs, i);
+        gtk_widget_queue_draw(tab->line_number_area);
+    }
+}
 
 /* Dynamic CSS (font + dark/light colours) */
 
@@ -68,6 +80,7 @@ void features_init(AppWidgets *app) {
     app->word_wrap        = FALSE;
     app->highlight_line   = FALSE;
     app->read_only        = FALSE;
+    app->buffer_first_line_number = 1;
     app->lazy_load_lines_per_chunk = DEFAULT_LAZY_LOAD_LINES_PER_CHUNK;
     app->recent_files     = g_ptr_array_new_with_free_func(g_free);
     app->auto_save_enabled  = TRUE;
@@ -115,6 +128,7 @@ void features_free(AppWidgets *app) {
 void apply_zoom(AppWidgets *app, gint delta) {
     app->font_size = CLAMP(app->font_size + delta, 6, 72);
     update_dynamic_css(app);
+    refresh_font_dependent_widgets(app);
 }
 
 /* Font picker */
@@ -136,6 +150,7 @@ static void on_font_chosen(GObject *source, GAsyncResult *result,
         gint sz = pango_font_description_get_size(desc) / PANGO_SCALE;
         app->font_size = (sz > 0) ? sz : 11;
         update_dynamic_css(app);
+        refresh_font_dependent_widgets(app);
         pango_font_description_free(desc);
     }
 
@@ -171,6 +186,7 @@ static void on_font_response(GtkDialog *dialog, gint response,
             gint sz = pango_font_description_get_size(desc) / PANGO_SCALE;
             app->font_size = (sz > 0) ? sz : 11;
             update_dynamic_css(app);
+            refresh_font_dependent_widgets(app);
             pango_font_description_free(desc);
             g_free(font);
         }
@@ -217,14 +233,35 @@ void toggle_dark_mode(AppWidgets *app, gboolean active) {
 /* Word wrap */
 
 void toggle_word_wrap(AppWidgets *app, gboolean active) {
+    guint i;
+
     app->word_wrap = active;
-    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(app->text_view),
-        active ? GTK_WRAP_WORD_CHAR : GTK_WRAP_NONE);
+
+    for (i = 0; app->tabs != NULL && i < app->tabs->len; i++) {
+        TabData *tab = g_ptr_array_index(app->tabs, i);
+
+        gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(tab->text_view),
+            active ? GTK_WRAP_WORD_CHAR : GTK_WRAP_NONE);
+        gtk_widget_queue_draw(tab->line_number_area);
+    }
+
+    update_current_line_highlight(app);
+    if (app->line_number_area != NULL) {
+        gtk_widget_queue_draw(app->line_number_area);
+    }
+    set_status(app, active ? "Word wrap on." : "Word wrap off.");
 }
 
 /* Read-only */
 
 void toggle_read_only(AppWidgets *app, gboolean active) {
+    if (app->virtual_window_active && !active) {
+        gtk_text_view_set_editable(GTK_TEXT_VIEW(app->text_view), FALSE);
+        gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(app->text_view), FALSE);
+        set_status(app, "Sparse view stays read-only. Load the full file to edit.");
+        return;
+    }
+
     app->read_only = active;
     gtk_text_view_set_editable(GTK_TEXT_VIEW(app->text_view), !active);
     gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(app->text_view), !active);
