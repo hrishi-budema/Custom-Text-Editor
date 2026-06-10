@@ -1,6 +1,6 @@
 /**
  * @file search.h
- * @brief Find/replace in the active buffer.
+ * @brief Find/replace in the active file, auto-loading lazy chunks as needed.
  */
 #ifndef SEARCH_H
 #define SEARCH_H
